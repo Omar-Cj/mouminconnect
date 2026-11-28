@@ -1,37 +1,24 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import { BadgeCheck, Building2, ExternalLink, Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { BadgeCheck, Building2, KeyRound, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/Badge'
 import { Button, ButtonLink } from '@/components/ui/Button'
 import { Input, Select } from '@/components/ui/Field'
 import { CompanyMark, EmptyState, PageHeader } from '@/components/ui/Misc'
 import { Modal } from '@/components/ui/Modal'
+import { Toggle } from '@/components/ui/Toggle'
+import { PageSpinner } from '@/components/inquiry/PageSpinner'
 import { PROJECT_TYPES } from '@/lib/constants'
 import { cx } from '@/lib/format'
 import { useTitle } from '@/lib/hooks'
 import type { Company } from '@/lib/types'
 import { useStore } from '@/store/store-context'
-import { useToast } from '@/store/toast-context'
-
-function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      onClick={() => onChange(!on)}
-      className={cx('relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition', on ? 'bg-emerald-500' : 'bg-slate-300')}
-    >
-      <span className={cx('inline-block size-5 rounded-full bg-white shadow transition', on ? 'translate-x-5' : 'translate-x-0.5')} />
-    </button>
-  )
-}
+import { useAction } from '@/store/useAction'
 
 export default function AdminCompanies() {
   useTitle('Companies')
-  const { companies, inquiries, updateCompany, deleteCompany } = useStore()
-  const { toast } = useToast()
+  const { companies, loading, updateCompany, deleteCompany } = useStore()
+  const { pending, run } = useAction()
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<'all' | 'verified' | 'pending' | 'inactive'>('all')
   const [toDelete, setToDelete] = useState<Company | null>(null)
@@ -41,22 +28,29 @@ export default function AdminCompanies() {
     return companies
       .filter((c) => (filter === 'verified' ? c.verified && c.active : filter === 'pending' ? !c.verified && c.active : filter === 'inactive' ? !c.active : true))
       .filter((c) => !needle || c.name.toLowerCase().includes(needle) || c.city.toLowerCase().includes(needle))
-      .map((c) => ({ company: c, matches: inquiries.filter((i) => i.matchedCompanyId === c.id).length }))
-      .sort((a, b) => a.company.name.localeCompare(b.company.name))
-  }, [companies, inquiries, q, filter])
+      .sort((a, b) => a.name.localeCompare(b.name))
+  }, [companies, q, filter])
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     if (!toDelete) return
-    deleteCompany(toDelete.id)
-    toast({ kind: 'info', title: `${toDelete.name} removed` })
-    setToDelete(null)
+    const ok = await run(
+      'delete',
+      async () => {
+        await deleteCompany(toDelete.id)
+        return true
+      },
+      `${toDelete.name} removed`,
+    )
+    if (ok) setToDelete(null)
   }
+
+  if (loading && companies.length === 0) return <PageSpinner />
 
   return (
     <>
       <PageHeader
         title="Companies"
-        description={`${companies.filter((c) => c.verified && c.active).length} verified · ${companies.filter((c) => !c.verified && c.active).length} pending verification`}
+        description={`${companies.filter((c) => c.verified && c.active).length} verified · ${companies.filter((c) => !c.verified && c.active).length} pending verification · ${companies.filter((c) => !c.loginEmail).length} without login`}
         actions={
           <ButtonLink to="/admin/companies/new" variant="gold">
             <Plus className="size-4" /> Add company
@@ -83,14 +77,15 @@ export default function AdminCompanies() {
               <tr>
                 <th className="px-4 py-3">Company</th>
                 <th className="hidden px-4 py-3 lg:table-cell">Specialties</th>
-                <th className="hidden px-4 py-3 md:table-cell">Matches</th>
+                <th className="hidden px-4 py-3 md:table-cell">Login</th>
+                <th className="hidden px-4 py-3 md:table-cell">Inquiries</th>
                 <th className="px-4 py-3">Verified</th>
                 <th className="hidden px-4 py-3 sm:table-cell">Active</th>
                 <th className="px-2 py-3"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {rows.map(({ company, matches }) => (
+              {rows.map((company) => (
                 <tr key={company.id} className={cx('hover:bg-navy-50/40', !company.active && 'opacity-60')}>
                   <td className="px-4 py-3">
                     <span className="flex items-center gap-3">
@@ -115,18 +110,40 @@ export default function AdminCompanies() {
                       ))}
                     </span>
                   </td>
-                  <td className="hidden px-4 py-3 text-slate-700 md:table-cell">{matches}</td>
+                  <td className="hidden px-4 py-3 md:table-cell">
+                    {company.loginEmail ? (
+                      <span className="block max-w-[14rem] truncate text-xs text-slate-700" title={company.loginEmail}>
+                        <KeyRound className="mr-1 inline size-3.5 text-emerald-600" />
+                        {company.loginEmail}
+                      </span>
+                    ) : (
+                      <Link to={`/admin/companies/${company.id}/edit#login`}>
+                        <Badge tone="amber">No login</Badge>
+                      </Link>
+                    )}
+                  </td>
+                  <td className="hidden whitespace-nowrap px-4 py-3 text-slate-700 md:table-cell">
+                    <span className="block">{company.assignedCount} mapped</span>
+                    <span className="block text-xs text-slate-500">{company.approvedCount} approved</span>
+                  </td>
                   <td className="px-4 py-3">
-                    <Toggle on={company.verified} label={`Verified: ${company.name}`} onChange={(v) => { updateCompany(company.id, { verified: v }); toast({ kind: 'success', title: v ? `${company.name} marked as verified` : `${company.name} set to pending` }) }} />
+                    <Toggle
+                      on={company.verified}
+                      disabled={pending === `v:${company.id}`}
+                      label={`Verified: ${company.name}`}
+                      onChange={(v) => void run(`v:${company.id}`, () => updateCompany(company.id, { verified: v }), v ? `${company.name} marked as verified` : `${company.name} set to pending`)}
+                    />
                   </td>
                   <td className="hidden px-4 py-3 sm:table-cell">
-                    <Toggle on={company.active} label={`Active: ${company.name}`} onChange={(v) => updateCompany(company.id, { active: v })} />
+                    <Toggle
+                      on={company.active}
+                      disabled={pending === `a:${company.id}`}
+                      label={`Active: ${company.name}`}
+                      onChange={(v) => void run(`a:${company.id}`, () => updateCompany(company.id, { active: v }), v ? `${company.name} is active` : `${company.name} is inactive`)}
+                    />
                   </td>
                   <td className="px-2 py-3">
                     <span className="flex items-center justify-end gap-1">
-                      <Link to={`/companies/${company.slug}`} className="rounded-lg p-2 text-slate-400 hover:bg-white hover:text-navy-900" aria-label="View public profile" title="View public profile">
-                        <ExternalLink className="size-4" />
-                      </Link>
                       <Link to={`/admin/companies/${company.id}/edit`} className="rounded-lg p-2 text-slate-400 hover:bg-white hover:text-navy-900" aria-label="Edit" title="Edit">
                         <Pencil className="size-4" />
                       </Link>
@@ -146,19 +163,19 @@ export default function AdminCompanies() {
         open={!!toDelete}
         onClose={() => setToDelete(null)}
         title={`Remove ${toDelete?.name}?`}
-        description="Existing inquiries matched with this company will keep their history, but the company will no longer appear anywhere."
+        description="Past inquiries keep their history. A company with active projects (mapped, budget offer, approved or in progress) cannot be removed."
         footer={
           <>
-            <Button variant="ghost" onClick={() => setToDelete(null)}>
+            <Button variant="ghost" onClick={() => setToDelete(null)} disabled={pending === 'delete'}>
               Keep company
             </Button>
-            <Button variant="danger" onClick={confirmDelete}>
+            <Button variant="danger" onClick={() => void confirmDelete()} loading={pending === 'delete'}>
               Remove company
             </Button>
           </>
         }
       >
-        <p className="text-sm text-slate-600">Prefer to hide it temporarily? Use the “Active” toggle instead.</p>
+        <p className="text-sm text-slate-600">Prefer to pause it? Use the “Active” toggle instead: inactive companies cannot be mapped to new inquiries.</p>
       </Modal>
     </>
   )

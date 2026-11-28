@@ -1,5 +1,7 @@
 import type { Role } from './types'
 
 export function homeFor(role: Role | undefined | null): string {
-  return role === 'admin' ? '/admin' : '/app'
+  if (role === 'admin') return '/admin'
+  if (role === 'company') return '/company'
+  return '/app'
 }

@@ -1,14 +1,16 @@
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
-import { ArrowLeft, Plus, Save, Trash2 } from 'lucide-react'
+import { ArrowLeft, KeyRound, Plus, Save, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader } from '@/components/ui/Card'
 import { Checkbox, Input, Select, Textarea } from '@/components/ui/Field'
 import { CompanyMark, PageHeader } from '@/components/ui/Misc'
+import { PageSpinner } from '@/components/inquiry/PageSpinner'
+import { errorMessage } from '@/lib/api'
 import { CITIES, PROJECT_TYPES, PROJECT_TYPE_LIST } from '@/lib/constants'
 import { cx, isEmail } from '@/lib/format'
 import { useTitle } from '@/lib/hooks'
-import type { CompanyInput, PortfolioItem, ProjectType } from '@/lib/types'
+import type { Company, CompanyInput, PortfolioItem, ProjectType } from '@/lib/types'
 import { useStore } from '@/store/store-context'
 import { useToast } from '@/store/toast-context'
 
@@ -33,6 +35,8 @@ interface FormState {
   active: boolean
   accent: string
   portfolio: PortfolioItem[]
+  loginEmail: string
+  loginPassword: string
 }
 
 const EMPTY: FormState = {
@@ -54,16 +58,25 @@ const EMPTY: FormState = {
   active: true,
   accent: ACCENTS[0]!,
   portfolio: [],
+  loginEmail: '',
+  loginPassword: '',
 }
 
 export default function AdminCompanyForm() {
   const { id } = useParams()
-  const { companies, addCompany, updateCompany } = useStore()
+  const { companies, loading } = useStore()
+  const existing = id ? companies.find((c) => c.id === id) : undefined
+  useTitle(id ? `Edit ${existing?.name ?? 'company'}` : 'Add company')
+  if (id && !existing) return loading ? <PageSpinner /> : <Navigate to="/admin/companies" replace />
+  return <CompanyFormInner key={existing?.id ?? 'new'} existing={existing} />
+}
+
+function CompanyFormInner({ existing }: { existing?: Company }) {
+  const { addCompany, updateCompany, setCompanyLogin } = useStore()
   const { toast } = useToast()
   const navigate = useNavigate()
-  const existing = id ? companies.find((c) => c.id === id) : undefined
-  const editing = !!id
-  useTitle(editing ? `Edit ${existing?.name ?? 'company'}` : 'Add company')
+  const editing = !!existing
+  const [busy, setBusy] = useState(false)
 
   const [form, setForm] = useState<FormState>(() =>
     existing
@@ -86,12 +99,12 @@ export default function AdminCompanyForm() {
           active: existing.active,
           accent: existing.accent,
           portfolio: existing.portfolio,
+          loginEmail: existing.loginEmail ?? '',
+          loginPassword: '',
         }
       : EMPTY,
   )
   const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({})
-
-  if (editing && !existing) return <Navigate to="/admin/companies" replace />
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => {
     setForm((f) => ({ ...f, [k]: v }))
@@ -100,7 +113,7 @@ export default function AdminCompanyForm() {
   const toggleSpecialty = (t: ProjectType) => set('specialties', form.specialties.includes(t) ? form.specialties.filter((x) => x !== t) : [...form.specialties, t])
   const setPortfolio = (idx: number, patch: Partial<PortfolioItem>) => set('portfolio', form.portfolio.map((p, i) => (i === idx ? { ...p, ...patch } : p)))
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
     const next: typeof errors = {}
     if (form.name.trim().length < 2) next.name = 'Enter the company name.'
@@ -114,6 +127,13 @@ export default function AdminCompanyForm() {
     if (!founded || founded < 1950 || founded > new Date().getFullYear()) next.founded = 'Enter a valid year.'
     const rating = Number(form.rating)
     if (Number.isNaN(rating) || rating < 0 || rating > 5) next.rating = 'Rating must be between 0 and 5.'
+    const loginEmail = form.loginEmail.trim().toLowerCase()
+    const hadLogin = !!existing?.loginEmail
+    const loginChanged = loginEmail !== (existing?.loginEmail ?? '') || !!form.loginPassword
+    if (loginEmail && !isEmail(loginEmail)) next.loginEmail = 'Enter a valid login email.'
+    if (!loginEmail && (form.loginPassword || hadLogin)) next.loginEmail = hadLogin ? 'A login email is required once the login exists.' : 'Enter the login email for this password.'
+    if (loginEmail && !hadLogin && !form.loginPassword) next.loginPassword = 'Set a password for the new login.'
+    if (form.loginPassword && form.loginPassword.length < 8) next.loginPassword = 'Use at least 8 characters.'
     setErrors(next)
     if (Object.keys(next).length) return
 
@@ -137,14 +157,26 @@ export default function AdminCompanyForm() {
       accent: form.accent,
       portfolio: form.portfolio.filter((p) => p.title.trim()),
     }
-    if (existing) {
-      updateCompany(existing.id, input)
-      toast({ kind: 'success', title: `${input.name} updated` })
-    } else {
-      const c = addCompany(input)
-      toast({ kind: 'success', title: `${c.name} added`, description: c.verified ? 'Listed as verified.' : 'Listed as pending verification.' })
+    setBusy(true)
+    try {
+      if (existing) {
+        await updateCompany(existing.id, input)
+        if (loginEmail && loginChanged) await setCompanyLogin(existing.id, loginEmail, form.loginPassword || undefined)
+        toast({ kind: 'success', title: `${input.name} updated`, description: loginChanged && loginEmail ? 'Company login saved.' : undefined })
+      } else {
+        const c = await addCompany(input, loginEmail ? { email: loginEmail, password: form.loginPassword } : undefined)
+        toast({
+          kind: 'success',
+          title: `${c.name} added`,
+          description: c.loginEmail ? `They can log in as ${c.loginEmail}.` : 'Add a company login before mapping inquiries to it.',
+        })
+      }
+      navigate('/admin/companies')
+    } catch (err) {
+      toast({ kind: 'error', title: 'Company not saved', description: errorMessage(err) })
+    } finally {
+      setBusy(false)
     }
-    navigate('/admin/companies')
   }
 
   return (
@@ -152,7 +184,7 @@ export default function AdminCompanyForm() {
       <Link to="/admin/companies" className="mb-4 inline-flex items-center gap-1.5 text-sm font-semibold text-slate-500 hover:text-navy-900">
         <ArrowLeft className="size-4" /> Companies
       </Link>
-      <PageHeader title={editing ? `Edit ${existing?.name}` : 'Add a company'} description="Companies appear in the public directory and can be matched to inquiries." />
+      <PageHeader title={editing ? `Edit ${existing?.name}` : 'Add a company'} description="Companies are never shown to customers. Only the MBC team sees them and maps inquiries to them." />
 
       <form onSubmit={submit} noValidate className="grid gap-6 xl:grid-cols-12">
         <div className="space-y-6 xl:col-span-8">
@@ -214,7 +246,7 @@ export default function AdminCompanyForm() {
           <Card>
             <CardHeader
               title="Recent projects"
-              description="Shown on the public profile."
+              description="For internal reference when choosing a company."
               action={
                 <Button variant="outline" size="sm" onClick={() => set('portfolio', [...form.portfolio, { title: '', type: form.specialties[0] ?? 'villa', year: new Date().getFullYear(), location: form.city }])}>
                   <Plus className="size-4" /> Add project
@@ -256,19 +288,45 @@ export default function AdminCompanyForm() {
             </CardBody>
           </Card>
 
+          <Card id="login">
+            <CardHeader title="Company login" description="The company uses this to sign in to its portal at /company." action={<KeyRound className="size-5 text-gold-600" />} />
+            <CardBody className="space-y-4">
+              <Input
+                label="Login email"
+                type="email"
+                autoComplete="off"
+                value={form.loginEmail}
+                onChange={(e) => set('loginEmail', e.target.value)}
+                error={errors.loginEmail}
+                placeholder="builder@company.example"
+                hint={existing?.loginEmail ? `Current: ${existing.loginEmail}` : 'Required before you can map inquiries to this company.'}
+              />
+              <Input
+                label={existing?.loginEmail ? 'New password' : 'Password'}
+                type="password"
+                autoComplete="new-password"
+                value={form.loginPassword}
+                onChange={(e) => set('loginPassword', e.target.value)}
+                error={errors.loginPassword}
+                placeholder={existing?.loginEmail ? 'Leave blank to keep the current password' : 'At least 8 characters'}
+              />
+              <p className="text-xs text-slate-500">Share the email and password with the company directly. They can change the password from their profile.</p>
+            </CardBody>
+          </Card>
+
           <Card>
             <CardHeader title="Status" />
             <CardBody className="space-y-4">
               <Checkbox checked={form.verified} onChange={(e) => set('verified', e.target.checked)} label="Verified by Mumin Build Connect" description="References and past projects have been checked." />
-              <Checkbox checked={form.active} onChange={(e) => set('active', e.target.checked)} label="Active" description="Inactive companies are hidden from the directory and matching." />
+              <Checkbox checked={form.active} onChange={(e) => set('active', e.target.checked)} label="Active" description="Inactive companies cannot be mapped to new inquiries." />
             </CardBody>
           </Card>
 
           <div className="flex flex-col gap-2">
-            <Button type="submit" variant="gold" size="lg">
+            <Button type="submit" variant="gold" size="lg" loading={busy}>
               <Save className="size-4" /> {editing ? 'Save changes' : 'Add company'}
             </Button>
-            <Button variant="ghost" onClick={() => navigate('/admin/companies')}>
+            <Button variant="ghost" onClick={() => navigate('/admin/companies')} disabled={busy}>
               Cancel
             </Button>
           </div>

@@ -73,7 +73,13 @@ export function PageHeader({ eyebrow, title, description, actions }: { eyebrow?:
   )
 }
 
-export function StatusStepper({ status, compact = false }: { status: InquiryStatus; compact?: boolean }) {
+const STEPPER_LABELS: Partial<Record<InquiryStatus, string>> = { assigned: 'Builder reviewing', approved: 'Budget agreed' }
+
+/**
+ * Submitted → Under review → Builder reviewing → Budget agreed → In progress → Completed.
+ * `budget_proposed` sits on the "Builder reviewing" step and is highlighted as needing the customer.
+ */
+export function StatusStepper({ status, compact = false, offerLabel = 'Budget offer: your answer needed' }: { status: InquiryStatus; compact?: boolean; offerLabel?: string }) {
   if (status === 'cancelled') {
     return (
       <div className="flex items-center gap-2 rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700 ring-1 ring-inset ring-red-200">
@@ -81,26 +87,30 @@ export function StatusStepper({ status, compact = false }: { status: InquiryStat
       </div>
     )
   }
-  const current = status === 'completed' ? STATUS_FLOW.length : STATUS[status].step
+  const current = status === 'completed' ? STATUS_FLOW.length : STATUS_FLOW.indexOf(status === 'budget_proposed' ? 'assigned' : status)
+  const needsAction = status === 'budget_proposed'
   return (
-    <ol className={cx('grid gap-2', compact ? 'grid-cols-5' : 'grid-cols-5 sm:gap-3')} aria-label="Progress">
+    <ol className={cx('grid gap-2', compact ? 'grid-cols-6' : 'grid-cols-6 sm:gap-3')} aria-label="Progress">
       {STATUS_FLOW.map((s, idx) => {
         const done = idx < current
-        const active = idx === current && status !== 'completed'
+        const active = idx === current
+        const attention = active && needsAction
         return (
-          <li key={s} className="min-w-0">
-            <div className={cx('h-1.5 rounded-full', done ? 'bg-gold-500' : active ? 'bg-navy-700' : 'bg-slate-200')} />
+          <li key={s} className="min-w-0" aria-current={active ? 'step' : undefined}>
+            <div className={cx('h-1.5 rounded-full', done ? 'bg-gold-500' : attention ? 'animate-pulse bg-violet-500' : active ? 'bg-navy-700' : 'bg-slate-200')} />
             {!compact && (
               <div className="mt-2 flex items-start gap-1.5">
                 <span
                   className={cx(
                     'mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold',
-                    done ? 'bg-gold-500 text-navy-950' : active ? 'bg-navy-700 text-white' : 'bg-slate-200 text-slate-500',
+                    done ? 'bg-gold-500 text-navy-950' : attention ? 'bg-violet-500 text-white' : active ? 'bg-navy-700 text-white' : 'bg-slate-200 text-slate-500',
                   )}
                 >
-                  {done ? <Check className="size-3" strokeWidth={3} /> : idx + 1}
+                  {done ? <Check className="size-3" strokeWidth={3} /> : attention ? '!' : idx + 1}
                 </span>
-                <span className={cx('hidden text-xs leading-tight sm:block', done || active ? 'font-semibold text-navy-900' : 'text-slate-500')}>{STATUS[s].label}</span>
+                <span className={cx('hidden text-xs leading-tight sm:block', done || active ? 'font-semibold text-navy-900' : 'text-slate-500')}>
+                  {attention ? offerLabel : (STEPPER_LABELS[s] ?? STATUS[s].label)}
+                </span>
               </div>
             )}
           </li>

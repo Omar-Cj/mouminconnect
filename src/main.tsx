@@ -5,21 +5,15 @@ import './index.css'
 import App from './App.tsx'
 import { StoreProvider } from '@/store/StoreProvider'
 import { ToastProvider } from '@/store/ToastProvider'
-import { ensureSeeded } from '@/lib/seed'
 
-async function boot() {
-  await ensureSeeded()
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <BrowserRouter>
-        <ToastProvider>
-          <StoreProvider>
-            <App />
-          </StoreProvider>
-        </ToastProvider>
-      </BrowserRouter>
-    </StrictMode>,
-  )
-}
-
-void boot()
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <BrowserRouter>
+      <ToastProvider>
+        <StoreProvider>
+          <App />
+        </StoreProvider>
+      </ToastProvider>
+    </BrowserRouter>
+  </StrictMode>,
+)

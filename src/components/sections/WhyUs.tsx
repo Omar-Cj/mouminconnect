@@ -1,8 +1,8 @@
 import { Award, Clock, Eye, ShieldCheck } from 'lucide-react'
 
 const values = [
-  { icon: ShieldCheck, title: 'Verified companies', so: 'Shirkado la hubiyey', text: 'We check references and past projects before any company joins our network.' },
-  { icon: Award, title: 'Quality and skill', so: 'Tayo iyo xirfad', text: 'Only companies with proven skill, proper equipment and real track records.' },
+  { icon: ShieldCheck, title: 'Vetted builders', so: 'Shirkado la hubiyey', text: 'We check references and past projects before any builder joins our network.' },
+  { icon: Award, title: 'Quality and skill', so: 'Tayo iyo xirfad', text: 'We only work with builders with proven skill, proper equipment and real track records.' },
   { icon: Clock, title: 'Save time and money', so: 'Badbaado time iyo lacag', text: 'One inquiry, several qualified options, and a process that keeps moving.' },
   { icon: Eye, title: 'Transparent, clear service', so: 'Adeeg hufan oo daahfuran', text: 'Our role and our fee are always explained upfront. No hidden charges.' },
 ]

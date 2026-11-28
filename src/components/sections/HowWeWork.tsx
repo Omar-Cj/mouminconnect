@@ -3,10 +3,10 @@ import { cx } from '@/lib/format'
 
 const STEPS = [
   { title: 'Understanding the needs', so: 'Fahamka baahida', text: 'We register what you want to build: the location, your budget and the type of project.' },
-  { title: 'Selecting suitable companies', so: 'Xulashada shirkadda', text: 'We share suitable companies with you, considering their services, capacity and track record.' },
-  { title: 'Meeting and assessment', so: 'Kulanka iyo qiimaynta', text: 'The company evaluates the site and provides a cost estimate and the technical details.' },
-  { title: 'Construction agreement', so: 'Heshiiska dhismaha', text: 'You and the company negotiate directly and sign the construction contract.' },
-  { title: 'Commission', so: 'Commission-ka', text: 'Our referral fee is paid based on a written agreement, set out clearly in advance.' },
+  { title: 'Matching a vetted builder', so: 'Xulashada shirkadda', text: 'We choose a vetted construction company for your project, considering its services, capacity and track record.' },
+  { title: 'Agreeing the budget', so: 'Heshiiska miisaaniyadda', text: 'The builder reviews your project and confirms a budget. If it differs from your range, you decide whether to accept it.' },
+  { title: 'Building with progress updates', so: 'Dhismaha iyo warbixinta', text: 'Once the budget is agreed, work starts and you follow every stage with photos and videos in your dashboard.' },
+  { title: 'A clear service fee', so: 'Commission-ka', text: 'Our service fee is 3% of the agreed budget, shown to you before work begins. No hidden costs.' },
 ]
 
 export function HowWeWork({ showHeader = true, className }: { showHeader?: boolean; className?: string }) {
@@ -18,7 +18,7 @@ export function HowWeWork({ showHeader = true, className }: { showHeader?: boole
             <>
               <p className="eyebrow">Habka shaqada</p>
               <h2 className="section-title">How we work, step by step</h2>
-              <p className="section-lead">A clear, organised process from the first conversation to a signed agreement.</p>
+              <p className="section-lead">A clear, organised process from the first conversation to the finished build.</p>
             </>
           )}
           <div className="relative mt-8 overflow-hidden rounded-3xl shadow-lift">

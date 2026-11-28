@@ -2,14 +2,12 @@ import { ArrowRight, BadgeCheck, CheckCircle2, MapPin, ShieldCheck } from 'lucid
 import villa from '@/assets/brand/villa-hero.jpg'
 import { ButtonLink } from '@/components/ui/Button'
 import { BRAND } from '@/lib/constants'
-import { useAuth, useStore } from '@/store/store-context'
+import { homeFor } from '@/lib/routes'
+import { useAuth } from '@/store/store-context'
 
 export function Hero() {
   const { user } = useAuth()
-  const { companies } = useStore()
-  const verified = companies.filter((c) => c.verified && c.active).length
-  const cities = new Set(companies.filter((c) => c.active).map((c) => c.city)).size
-  const startTo = user ? (user.role === 'admin' ? '/admin' : '/app/inquiries/new') : '/register'
+  const startTo = user ? (user.role === 'customer' ? '/app/inquiries/new' : homeFor(user.role)) : '/register'
 
   return (
     <section className="relative overflow-hidden">
@@ -26,20 +24,20 @@ export function Hero() {
             Your trusted bridge to a <span className="gold-text">better home.</span>
           </h1>
           <p className="mt-6 max-w-xl text-lg leading-relaxed text-slate-600">
-            Tell us what you want to build. We match you with a verified construction company, arrange the meetings and stay with you until the agreement is signed. No surprises, no false promises.
+            Tell us what you want to build. We match you with a vetted construction company, agree the budget on your behalf and keep you updated with photos and videos as your project is built. No surprises, no false promises.
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <ButtonLink to={startTo} variant="gold" size="lg">
               Start your project <ArrowRight className="size-5" />
             </ButtonLink>
-            <ButtonLink to="/companies" variant="outline" size="lg">
-              Browse verified companies
+            <ButtonLink to="/how-it-works" variant="outline" size="lg">
+              See how it works
             </ButtonLink>
           </div>
           <dl className="mt-10 grid max-w-lg grid-cols-3 divide-x divide-slate-200">
             {[
-              { v: `${verified}+`, l: 'Verified companies' },
-              { v: `${cities}`, l: 'Cities covered' },
+              { v: '1', l: 'Point of contact' },
+              { v: '3%', l: 'Clear service fee' },
               { v: '0', l: 'Hidden fees' },
             ].map((s) => (
               <div key={s.l} className="px-4 first:pl-0">
@@ -64,8 +62,8 @@ export function Hero() {
                   <BadgeCheck className="size-5" />
                 </span>
                 <div>
-                  <p className="text-xs font-medium text-slate-500">Company matched</p>
-                  <p className="text-sm font-bold text-navy-900">Daryeel Construction</p>
+                  <p className="text-xs font-medium text-slate-500">Builder matched</p>
+                  <p className="text-sm font-bold text-navy-900">Vetted by MBC</p>
                 </div>
               </div>
             </div>
@@ -76,7 +74,7 @@ export function Hero() {
                   <CheckCircle2 className="size-5" />
                 </span>
                 <div>
-                  <p className="text-xs font-medium text-slate-500">Estimate received</p>
+                  <p className="text-xs font-medium text-slate-500">Budget agreed</p>
                   <p className="text-sm font-bold text-navy-900">$86,500 · 4-bed villa</p>
                 </div>
               </div>

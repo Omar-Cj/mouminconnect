@@ -1,29 +1,32 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { Search, Users } from 'lucide-react'
 import { Input } from '@/components/ui/Field'
 import { Avatar, EmptyState, PageHeader } from '@/components/ui/Misc'
-import { OPEN_STATUSES } from '@/lib/constants'
+import { PageSpinner } from '@/components/inquiry/PageSpinner'
 import { fmtDate } from '@/lib/format'
 import { useTitle } from '@/lib/hooks'
 import { useStore } from '@/store/store-context'
 
 export default function AdminCustomers() {
   useTitle('Customers')
-  const { users, inquiries } = useStore()
+  const { customers, loading, refresh } = useStore()
   const [q, setQ] = useState('')
+
+  // counts change as inquiries move, so re-fetch when the page opens
+  useEffect(() => {
+    void refresh()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase()
-    return users
-      .filter((u) => u.role === 'customer')
+    return customers
       .filter((u) => !needle || u.name.toLowerCase().includes(needle) || u.email.toLowerCase().includes(needle) || u.phone.includes(needle))
-      .map((u) => {
-        const mine = inquiries.filter((i) => i.customerId === u.id)
-        return { user: u, total: mine.length, open: mine.filter((i) => OPEN_STATUSES.includes(i.status)).length, last: mine.map((i) => i.updatedAt).sort().at(-1) ?? null }
-      })
-      .sort((a, b) => (b.last ?? b.user.createdAt).localeCompare(a.last ?? a.user.createdAt))
-  }, [users, inquiries, q])
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  }, [customers, q])
+
+  if (loading && customers.length === 0) return <PageSpinner />
 
   return (
     <>
@@ -46,7 +49,7 @@ export default function AdminCustomers() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {rows.map(({ user, total, open }) => (
+              {rows.map((user) => (
                 <tr key={user.id} className="hover:bg-navy-50/40">
                   <td className="px-4 py-3">
                     <span className="flex items-center gap-3">
@@ -64,9 +67,9 @@ export default function AdminCustomers() {
                   <td className="hidden px-4 py-3 text-slate-700 sm:table-cell">{user.city}</td>
                   <td className="px-4 py-3">
                     <Link to={`/admin/inquiries?q=${encodeURIComponent(user.email)}`} className="font-semibold text-navy-800 hover:underline">
-                      {total} total
+                      {user.inquiryCount} total
                     </Link>
-                    <span className="block text-xs text-slate-500">{open} open</span>
+                    <span className="block text-xs text-slate-500">{user.openCount} open</span>
                   </td>
                   <td className="hidden whitespace-nowrap px-4 py-3 text-slate-500 lg:table-cell">{fmtDate(user.createdAt)}</td>
                 </tr>

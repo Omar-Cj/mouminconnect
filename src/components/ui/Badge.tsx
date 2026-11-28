@@ -39,9 +39,10 @@ export function Badge({ tone = 'slate', dot = false, className, children }: { to
 const STATUS_TONE: Record<InquiryStatus, Tone> = {
   submitted: 'blue',
   under_review: 'amber',
-  matched: 'navy',
-  meeting_scheduled: 'purple',
-  agreement: 'gold',
+  assigned: 'navy',
+  budget_proposed: 'purple',
+  approved: 'gold',
+  in_progress: 'blue',
   completed: 'green',
   cancelled: 'red',
 }

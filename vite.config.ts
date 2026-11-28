@@ -11,4 +11,10 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
+  server: {
+    // Flask API (backend/). changeOrigin stays false so the session cookie stays on the dev origin.
+    proxy: {
+      '/api': { target: 'http://127.0.0.1:5000', changeOrigin: false },
+    },
+  },
 })

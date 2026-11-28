@@ -4,12 +4,10 @@ import { PageIntro } from '@/components/sections/PageIntro'
 import { SocialIcon, SocialLinks } from '@/components/brand/SocialIcons'
 import { Button } from '@/components/ui/Button'
 import { Input, Textarea } from '@/components/ui/Field'
-import { BRAND, STORAGE_KEYS, WHATSAPP_URL } from '@/lib/constants'
+import { api, errorMessage } from '@/lib/api'
+import { BRAND, WHATSAPP_URL } from '@/lib/constants'
 import { isEmail } from '@/lib/format'
 import { useTitle } from '@/lib/hooks'
-import { nowIso, uid } from '@/lib/id'
-import { load, save } from '@/lib/storage'
-import type { ContactMessage } from '@/lib/types'
 import { useAuth } from '@/store/store-context'
 import { useToast } from '@/store/toast-context'
 
@@ -20,8 +18,9 @@ export default function Contact() {
   const [form, setForm] = useState({ name: user?.name ?? '', email: user?.email ?? '', phone: user?.phone ?? '', message: '' })
   const [errors, setErrors] = useState<Partial<typeof form>>({})
   const [sent, setSent] = useState(false)
+  const [busy, setBusy] = useState(false)
 
-  const onSubmit = (e: FormEvent) => {
+  const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     const next: Partial<typeof form> = {}
     if (!form.name.trim()) next.name = 'Please tell us your name.'
@@ -29,10 +28,16 @@ export default function Contact() {
     if (form.message.trim().length < 10) next.message = 'Please write a few more words.'
     setErrors(next)
     if (Object.keys(next).length) return
-    const list = load<ContactMessage[]>(STORAGE_KEYS.contact, [])
-    save(STORAGE_KEYS.contact, [{ id: uid('cm_'), ...form, at: nowIso() }, ...list])
-    setSent(true)
-    toast({ kind: 'success', title: 'Message sent', description: 'We will get back to you within one working day.' })
+    setBusy(true)
+    try {
+      await api.post('/contact', { name: form.name.trim(), email: form.email.trim(), phone: form.phone.trim(), message: form.message.trim() })
+      setSent(true)
+      toast({ kind: 'success', title: 'Message sent', description: 'We will get back to you within one working day.' })
+    } catch (err) {
+      toast({ kind: 'error', title: 'Message not sent', description: errorMessage(err) })
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -103,7 +108,7 @@ export default function Contact() {
               </div>
               <Input label="Email" type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} error={errors.email} placeholder="you@example.com" />
               <Textarea label="Message" required rows={5} value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} error={errors.message} placeholder="Tell us about your project or your question…" />
-              <Button type="submit" variant="gold" size="lg" className="w-full sm:w-auto">
+              <Button type="submit" variant="gold" size="lg" className="w-full sm:w-auto" loading={busy}>
                 Send message <Send className="size-4" />
               </Button>
             </form>

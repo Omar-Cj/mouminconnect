@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { Eye, EyeOff, Lock, LogIn, Mail, ShieldCheck, UserRound } from 'lucide-react'
+import { Building2, Eye, EyeOff, Lock, LogIn, Mail, ShieldCheck, UserRound } from 'lucide-react'
+import { errorMessage } from '@/lib/api'
 import { AuthLayout } from '@/components/layout/AuthLayout'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Field'
@@ -31,11 +32,17 @@ export default function Login() {
     if (!isEmail(email)) return setError('Please enter a valid email address.')
     if (!password) return setError('Please enter your password.')
     setBusy(true)
-    const res = await login(email, password)
-    setBusy(false)
-    if (!res.ok) return setError(res.error)
-    toast({ kind: 'success', title: `Welcome back, ${res.user.name.split(' ')[0]}` })
-    navigate(from && !from.startsWith('/login') ? from : homeFor(res.user.role), { replace: true })
+    try {
+      const u = await login(email, password)
+      toast({ kind: 'success', title: `Welcome back, ${u.name.split(' ')[0]}` })
+      // only return to the requested page if it belongs to this role's area
+      const home = homeFor(u.role)
+      navigate(from && from.startsWith(home) ? from : home, { replace: true })
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
   }
 
   const fill = (which: keyof typeof DEMO_ACCOUNTS) => {
@@ -47,7 +54,7 @@ export default function Login() {
   return (
     <AuthLayout
       title="Welcome back"
-      subtitle="Log in to follow your inquiries and messages."
+      subtitle="Log in to follow your projects, messages and progress updates."
       footer={
         <>
           New to Mumin Build Connect?{' '}
@@ -85,10 +92,10 @@ export default function Login() {
 
       <div className="mt-8 rounded-2xl border border-dashed border-gold-300 bg-gold-50 p-4">
         <p className="text-xs font-bold uppercase tracking-wide text-gold-800">Demo accounts (MVP)</p>
-        <p className="mt-1 text-xs text-gold-900/80">This prototype stores accounts in your browser only. Use a demo account to explore each role.</p>
-        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        <p className="mt-1 text-xs text-gold-900/80">Tap an account to fill in its email and password, then log in to explore that role.</p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-3">
           <button type="button" onClick={() => fill('customer')} className="flex min-w-0 items-center gap-3 rounded-xl border border-gold-200 bg-white p-3 text-left transition hover:border-gold-400 hover:shadow-soft">
-            <span className="flex size-9 items-center justify-center rounded-lg bg-gold-100 text-gold-700">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-gold-100 text-gold-700">
               <UserRound className="size-4" />
             </span>
             <span className="min-w-0">
@@ -97,12 +104,21 @@ export default function Login() {
             </span>
           </button>
           <button type="button" onClick={() => fill('admin')} className="flex min-w-0 items-center gap-3 rounded-xl border border-gold-200 bg-white p-3 text-left transition hover:border-gold-400 hover:shadow-soft">
-            <span className="flex size-9 items-center justify-center rounded-lg bg-navy-800 text-gold-400">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-navy-800 text-gold-400">
               <ShieldCheck className="size-4" />
             </span>
             <span className="min-w-0">
               <span className="block text-sm font-semibold text-navy-900">Admin</span>
               <span className="block truncate text-xs text-slate-500">{DEMO_ACCOUNTS.admin.email}</span>
+            </span>
+          </button>
+          <button type="button" onClick={() => fill('company')} className="flex min-w-0 items-center gap-3 rounded-xl border border-gold-200 bg-white p-3 text-left transition hover:border-gold-400 hover:shadow-soft">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-navy-50 text-navy-700">
+              <Building2 className="size-4" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-navy-900">Company</span>
+              <span className="block truncate text-xs text-slate-500">{DEMO_ACCOUNTS.company.email}</span>
             </span>
           </button>
         </div>

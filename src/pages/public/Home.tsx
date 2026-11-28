@@ -5,7 +5,6 @@ import { HowWeWork } from '@/components/sections/HowWeWork'
 import { ProjectTypes } from '@/components/sections/ProjectTypes'
 import { WhyUs } from '@/components/sections/WhyUs'
 import { Commitment } from '@/components/sections/Commitment'
-import { FeaturedCompanies } from '@/components/sections/FeaturedCompanies'
 import { CtaBand } from '@/components/sections/CtaBand'
 import { useTitle } from '@/lib/hooks'
 
@@ -20,7 +19,6 @@ export default function Home() {
       <ProjectTypes />
       <WhyUs />
       <Commitment />
-      <FeaturedCompanies />
       <div className="py-20">
         <CtaBand />
       </div>

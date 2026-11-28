@@ -4,7 +4,7 @@ import { cx } from '@/lib/format'
 const nodes = [
   { icon: UserRound, title: 'Client', titleSo: 'Macmiilka', text: 'The person who wants to build', tone: 'gold' },
   { icon: Handshake, title: 'Mumin Build Connect', titleSo: 'Dhex-dhexaadiye', text: 'The trusted intermediary that connects you', tone: 'navy' },
-  { icon: Building2, title: 'Construction company', titleSo: 'Shirkadda dhismaha', text: 'Skilled, verified and reliable companies', tone: 'gold' },
+  { icon: Building2, title: 'Construction company', titleSo: 'Shirkadda dhismaha', text: 'A vetted builder we choose and manage for you', tone: 'gold' },
 ] as const
 
 export function FlowStrip({ className }: { className?: string }) {

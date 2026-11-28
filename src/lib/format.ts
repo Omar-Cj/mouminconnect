@@ -7,6 +7,18 @@ export function fmtMoney(n: number): string {
   return money.format(n)
 }
 
+const moneyCents = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 2 })
+/** Money with cents when there are any (used for commission amounts). */
+export function fmtMoneyExact(n: number): string {
+  return moneyCents.format(n)
+}
+
+export function fmtBytes(n: number): string {
+  if (n < 1024) return `${n} B`
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`
+}
+
 export function fmtRange(min: number, max: number): string {
   return `${fmtMoney(min)} – ${fmtMoney(max)}`
 }

@@ -1,7 +1,15 @@
 import { createContext, useContext } from 'react'
-import type { Company, CompanyInput, Inquiry, InquiryStatus, NewInquiryInput, User } from '@/lib/types'
-
-export type AuthResult = { ok: true; user: User } | { ok: false; error: string }
+import type {
+  Company,
+  CompanyInput,
+  CompanyLoginInput,
+  CustomerRow,
+  Inquiry,
+  MessageChannel,
+  NewInquiryInput,
+  ProgressStage,
+  User,
+} from '@/lib/types'
 
 export interface RegisterInput {
   name: string
@@ -11,33 +19,68 @@ export interface RegisterInput {
   password: string
 }
 
+export type DecisionAction = 'approve' | 'adjust' | 'reject'
+export type CommissionSide = 'customer' | 'company'
+
+export interface ProgressInput {
+  stage: ProgressStage
+  title: string
+  note: string
+  files: File[]
+}
+
+/**
+ * Every action calls the Flask API (backend/API.md). Actions resolve with the
+ * updated object returned by the server (and update `inquiries` / `companies`
+ * in place) or reject with an `ApiError`.
+ */
 export interface StoreValue {
-  users: User[]
-  companies: Company[]
-  inquiries: Inquiry[]
+  /** Signed-in user, null when signed out. */
   user: User | null
+  /** Role-scoped list from GET /api/inquiries (admin: all, customer: own, company: assigned). */
+  inquiries: Inquiry[]
+  /** Admin only (empty for other roles). */
+  companies: Company[]
+  /** Admin only (empty for other roles). */
+  customers: CustomerRow[]
+  /** True while the role-scoped data for the signed-in user is being loaded for the first time. */
+  loading: boolean
+  /** Re-fetch everything for the current role (silent: does not flip `loading`). */
+  refresh: () => Promise<void>
+  /** Fetch one inquiry (GET /inquiries/:id) and upsert it into `inquiries`. */
+  loadInquiry: (id: string) => Promise<Inquiry>
 
   // auth
-  login: (email: string, password: string) => Promise<AuthResult>
-  register: (input: RegisterInput) => Promise<AuthResult>
-  logout: () => void
-  updateProfile: (patch: Partial<Pick<User, 'name' | 'phone' | 'city'>>) => void
-  changePassword: (current: string, next: string) => Promise<{ ok: boolean; error?: string }>
+  login: (email: string, password: string) => Promise<User>
+  register: (input: RegisterInput) => Promise<User>
+  logout: () => Promise<void>
+  updateProfile: (patch: Partial<Pick<User, 'name' | 'phone' | 'city'>>) => Promise<User>
+  changePassword: (current: string, next: string) => Promise<void>
 
-  // inquiries
-  createInquiry: (input: NewInquiryInput) => Inquiry | null
-  setStatus: (id: string, status: InquiryStatus, note?: string) => void
-  matchCompany: (id: string, companyId: string, messageToCustomer?: string) => void
-  scheduleMeeting: (id: string, at: string, messageToCustomer?: string) => void
-  recordAgreement: (id: string, value: number | null, messageToCustomer?: string) => void
-  cancelInquiry: (id: string, reason?: string) => void
-  addMessage: (id: string, text: string) => void
-  addNote: (id: string, text: string) => void
+  // inquiries — customer
+  createInquiry: (input: NewInquiryInput) => Promise<Inquiry>
+  cancelInquiry: (id: string, reason?: string) => Promise<Inquiry>
+  respondToBudget: (id: string, accept: boolean, reason?: string) => Promise<Inquiry>
+  /** `channel` is required for admin, ignored for customer / company. */
+  sendMessage: (id: string, text: string, channel?: MessageChannel) => Promise<Inquiry>
 
-  // companies
-  addCompany: (input: CompanyInput) => Company
-  updateCompany: (id: string, patch: Partial<CompanyInput>) => void
-  deleteCompany: (id: string) => void
+  // inquiries — admin
+  startReview: (id: string) => Promise<Inquiry>
+  assignCompany: (id: string, companyId: string, messageToCustomer?: string, messageToCompany?: string) => Promise<Inquiry>
+  completeInquiry: (id: string, note?: string) => Promise<Inquiry>
+  reopenInquiry: (id: string, note?: string) => Promise<Inquiry>
+  addNote: (id: string, text: string) => Promise<Inquiry>
+  setCommissionPaid: (id: string, side: CommissionSide, paid: boolean) => Promise<Inquiry>
+
+  // inquiries — company
+  decide: (id: string, action: DecisionAction, amount?: number, reason?: string) => Promise<Inquiry>
+  postProgress: (id: string, input: ProgressInput) => Promise<Inquiry>
+
+  // companies — admin
+  addCompany: (input: CompanyInput, login?: CompanyLoginInput) => Promise<Company>
+  updateCompany: (id: string, patch: Partial<CompanyInput>) => Promise<Company>
+  deleteCompany: (id: string) => Promise<void>
+  setCompanyLogin: (id: string, email: string, password?: string) => Promise<Company>
 }
 
 export const StoreContext = createContext<StoreValue | null>(null)

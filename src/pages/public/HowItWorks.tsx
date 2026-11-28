@@ -6,10 +6,10 @@ import { CtaBand } from '@/components/sections/CtaBand'
 import { useTitle } from '@/lib/hooks'
 
 const faqs = [
-  { q: 'Do I pay Mumin Build Connect?', a: 'Our referral fee is agreed in writing with the construction company before any work starts. There are no hidden fees for clients, and we explain our role and any fee upfront.' },
-  { q: 'Do I have to accept the company you suggest?', a: 'No. We share suitable companies with you, and you decide. You can ask us for alternatives at any stage before signing an agreement.' },
-  { q: 'Who is responsible for the construction quality?', a: 'The construction company you sign with. We are an intermediary, not a contractor or engineer. We encourage you to check references and past projects before agreeing.' },
-  { q: 'What happens after the agreement is signed?', a: 'You work directly with the company. We remain available if you need help with communication, and we close the inquiry once the referral fee is settled.' },
+  { q: 'Do I pay Mumin Build Connect?', a: 'Our service fee is 3% of the budget you agree, and you see the exact amount before work begins. There are no other fees.' },
+  { q: 'Who will build my project?', a: 'A vetted construction company chosen by our team. We manage the relationship for you, so all communication goes through Mumin Build Connect as your single point of contact.' },
+  { q: 'What if the builder suggests a different budget?', a: 'If the budget they confirm is outside your range, you see the offer and their reason in your dashboard and decide whether to accept or decline it. If you decline, we look for another builder.' },
+  { q: 'How do I follow the work?', a: 'Once the budget is agreed, your construction team posts progress updates with photos and videos that you can see in your dashboard at any time.' },
 ]
 
 export default function HowItWorks() {
@@ -18,8 +18,8 @@ export default function HowItWorks() {
     <>
       <PageIntro
         eyebrow="Habka shaqada"
-        title="A clear path from idea to signed agreement"
-        lead="You tell us what you want to build. We take care of finding, introducing and coordinating with the right construction company."
+        title="A clear path from idea to finished build"
+        lead="You tell us what you want to build. We match you with a vetted construction company, agree the budget and keep you updated until handover."
       />
       <FlowStrip className="bg-white" />
       <HowWeWork />

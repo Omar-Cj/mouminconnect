@@ -58,7 +58,7 @@ export function DashboardLayout({ nav, areaLabel, footer }: Props) {
           <p className="truncate text-sm font-semibold text-white">{user.name}</p>
           <p className="truncate text-xs text-slate-400">{user.email}</p>
         </div>
-        <button onClick={logout} className="rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white" aria-label="Log out" title="Log out">
+        <button onClick={() => void logout()} className="rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white" aria-label="Log out" title="Log out">
           <LogOut className="size-4" />
         </button>
       </div>

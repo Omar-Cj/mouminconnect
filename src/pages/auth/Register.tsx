@@ -4,6 +4,7 @@ import { Eye, EyeOff, Lock, Mail, Phone, UserRound, UserPlus } from 'lucide-reac
 import { AuthLayout } from '@/components/layout/AuthLayout'
 import { Button } from '@/components/ui/Button'
 import { Checkbox, Input, Select } from '@/components/ui/Field'
+import { errorMessage } from '@/lib/api'
 import { passwordStrength } from '@/lib/auth'
 import { CITIES } from '@/lib/constants'
 import { cx, isEmail } from '@/lib/format'
@@ -40,9 +41,14 @@ export default function Register() {
     setServerError(null)
     if (Object.keys(next).length) return
     setBusy(true)
-    const res = await register({ name: form.name, email: form.email, phone: form.phone, city: form.city, password: form.password })
-    setBusy(false)
-    if (!res.ok) return setServerError(res.error)
+    try {
+      await register({ name: form.name, email: form.email, phone: form.phone, city: form.city, password: form.password })
+    } catch (err) {
+      setServerError(errorMessage(err))
+      return
+    } finally {
+      setBusy(false)
+    }
     toast({ kind: 'success', title: 'Account created', description: 'Welcome to Mumin Build Connect. Let’s set up your first inquiry.' })
     navigate('/app/inquiries/new', { replace: true })
   }
@@ -107,7 +113,7 @@ export default function Register() {
           onChange={(e) => update('agree', e.target.checked)}
           error={errors.agree}
           label="I understand that Mumin Build Connect is an intermediary, not a contractor."
-          description="Technical responsibility for any project lies with the construction company I agree with."
+          description="Technical responsibility for any project lies with the construction company carrying out the work."
         />
         {serverError && (
           <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm font-medium text-red-700">

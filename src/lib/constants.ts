@@ -1,4 +1,4 @@
-import type { InquiryStatus, ProjectType, Timeline } from './types'
+import type { InquiryStatus, ProgressStage, ProjectType, Timeline } from './types'
 
 export const BRAND = {
   name: 'Mumin Build Connect',
@@ -53,55 +53,92 @@ export const PROJECT_TYPE_LIST = Object.keys(PROJECT_TYPES) as ProjectType[]
 
 export const STATUS: Record<
   InquiryStatus,
-  { label: string; step: number; description: string; customerHint: string }
+  { label: string; step: number; description: string; customerHint: string; companyHint: string }
 > = {
   submitted: {
     label: 'Submitted',
     step: 0,
     description: 'The inquiry has been received and is waiting for review.',
     customerHint: 'We have received your inquiry. Our team usually responds within one working day.',
+    companyHint: 'This project has not been sent to you yet.',
   },
   under_review: {
     label: 'Under review',
     step: 1,
-    description: 'Our team is understanding the needs and shortlisting companies.',
-    customerHint: 'We are reviewing your requirements and shortlisting suitable companies.',
+    description: 'The MBC team is reviewing the requirements and choosing a construction company.',
+    customerHint: 'We are reviewing your requirements and selecting a vetted construction company for your project.',
+    companyHint: 'This project is back with the MBC team.',
   },
-  matched: {
-    label: 'Company matched',
+  assigned: {
+    label: 'Builder reviewing',
     step: 2,
-    description: 'A construction company has been matched to this inquiry.',
-    customerHint: 'We have matched you with a company. Review their profile and get in touch to arrange a meeting.',
+    description: 'Mapped to a company, waiting for its decision (approve, adjust budget or reject).',
+    customerHint: 'A vetted builder is reviewing your project and budget. We will update you as soon as they respond.',
+    companyHint: 'MBC has sent you this project. Review the details and approve, adjust the budget or decline.',
   },
-  meeting_scheduled: {
-    label: 'Meeting & assessment',
+  budget_proposed: {
+    label: 'Budget offer',
+    step: 2,
+    description: 'The company proposed a budget outside the customer’s range. Waiting for the customer to accept or decline.',
+    customerHint: 'Your construction team has proposed a different budget. Please review the offer below and accept or decline it.',
+    companyHint: 'Your budget proposal has been sent to the client. Waiting for their answer.',
+  },
+  approved: {
+    label: 'Budget agreed',
     step: 3,
-    description: 'A meeting or site assessment has been scheduled with the company.',
-    customerHint: 'A meeting is scheduled. The company will provide an evaluation, cost estimate and technical details.',
+    description: 'The budget is agreed and commission has been calculated. Waiting for the first progress update.',
+    customerHint: 'Your budget is agreed. Your construction team will post progress updates here as work begins.',
+    companyHint: 'The budget is agreed. Post your first progress update when work starts.',
   },
-  agreement: {
-    label: 'Agreement reached',
+  in_progress: {
+    label: 'In progress',
     step: 4,
-    description: 'The client and company have signed a construction agreement.',
-    customerHint: 'Congratulations, the construction agreement is signed. We remain available if you need us.',
+    description: 'Construction is under way and the company is posting progress updates.',
+    customerHint: 'Construction is under way. Follow the progress updates from your construction team below.',
+    companyHint: 'Work is under way. Keep the client informed with regular progress updates.',
   },
   completed: {
     label: 'Completed',
     step: 5,
-    description: 'The engagement is closed and the referral fee has been settled.',
-    customerHint: 'This inquiry is closed. Thank you for building with Mumin Build Connect.',
+    description: 'The project is closed.',
+    customerHint: 'This project is completed. Thank you for building with Mumin Build Connect.',
+    companyHint: 'This project is completed. Thank you for working with Mumin Build Connect.',
   },
   cancelled: {
     label: 'Cancelled',
     step: -1,
     description: 'The inquiry was cancelled.',
     customerHint: 'This inquiry was cancelled. You can always start a new one.',
+    companyHint: 'This project was cancelled.',
   },
 }
 
 export const STATUS_LIST = Object.keys(STATUS) as InquiryStatus[]
-export const STATUS_FLOW: InquiryStatus[] = ['submitted', 'under_review', 'matched', 'meeting_scheduled', 'agreement']
-export const OPEN_STATUSES: InquiryStatus[] = ['submitted', 'under_review', 'matched', 'meeting_scheduled']
+/** Steps shown in the progress stepper (budget_proposed shares the "assigned" step). */
+export const STATUS_FLOW: InquiryStatus[] = ['submitted', 'under_review', 'assigned', 'approved', 'in_progress', 'completed']
+export const OPEN_STATUSES: InquiryStatus[] = ['submitted', 'under_review', 'assigned', 'budget_proposed']
+export const ACTIVE_STATUSES: InquiryStatus[] = ['approved', 'in_progress']
+
+export const PROGRESS_STAGES: Record<ProgressStage, string> = {
+  site_preparation: 'Site preparation',
+  foundation: 'Foundation',
+  structure: 'Structure',
+  roofing: 'Roofing',
+  finishing: 'Finishing',
+  handover: 'Handover',
+  other: 'Other',
+}
+export const PROGRESS_STAGE_LIST = Object.keys(PROGRESS_STAGES) as ProgressStage[]
+
+export const COMMISSION_RATE = 0.03
+
+export const UPLOAD_LIMITS = {
+  maxFiles: 10,
+  imageBytes: 10 * 1024 * 1024,
+  videoBytes: 100 * 1024 * 1024,
+  imageTypes: ['image/jpeg', 'image/png', 'image/webp'],
+  videoTypes: ['video/mp4', 'video/webm', 'video/quicktime'],
+} as const
 
 export const TIMELINES: Record<Timeline, string> = {
   asap: 'As soon as possible',
@@ -121,17 +158,11 @@ export const BUDGET_PRESETS = [
   { label: '$250k+', min: 250000, max: 600000 },
 ] as const
 
-export const STORAGE_KEYS = {
-  users: 'mbc:v1:users',
-  companies: 'mbc:v1:companies',
-  inquiries: 'mbc:v1:inquiries',
-  session: 'mbc:v1:session',
-  contact: 'mbc:v1:contact',
-  draft: 'mbc:v1:inquiry-draft',
-  seeded: 'mbc:v1:seeded',
-} as const
+/** localStorage key for the new-inquiry wizard draft (the only thing kept in the browser). */
+export const DRAFT_KEY = 'mbc:v2:inquiry-draft'
 
 export const DEMO_ACCOUNTS = {
   admin: { email: 'admin@muminbuildconnect.com', password: 'Admin@123' },
   customer: { email: 'amina@example.com', password: 'Demo@123' },
+  company: { email: 'daryeel@company.example', password: 'Company@123' },
 } as const

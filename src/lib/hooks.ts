@@ -1,5 +1,4 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
-import { load, save } from './storage'
+import { useEffect, useState } from 'react'
 import { BRAND } from './constants'
 
 export function useTitle(title: string) {
@@ -10,34 +9,6 @@ export function useTitle(title: string) {
       document.title = prev
     }
   }, [title])
-}
-
-/**
- * useState backed by localStorage. Persists on every change and
- * stays in sync across browser tabs through the `storage` event.
- */
-export function usePersistentState<T>(key: string, initial: () => T): [T, Dispatch<SetStateAction<T>>] {
-  const [state, setState] = useState<T>(() => load(key, initial()))
-
-  useEffect(() => {
-    save(key, state)
-  }, [key, state])
-
-  useEffect(() => {
-    const onStorage = (e: StorageEvent) => {
-      if (e.storageArea !== localStorage || e.key !== key) return
-      if (e.newValue == null) return
-      try {
-        setState(JSON.parse(e.newValue) as T)
-      } catch {
-        /* ignore malformed */
-      }
-    }
-    window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
-  }, [key])
-
-  return [state, setState]
 }
 
 export function useMediaQuery(query: string): boolean {

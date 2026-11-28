@@ -1,11 +1,11 @@
 import { CalendarCheck, ClipboardList, Handshake, MessagesSquare, Scale } from 'lucide-react'
 
 const SERVICES = [
-  { icon: Handshake, title: 'Connecting you with construction companies', text: 'We introduce you only to companies we have checked, whose services match your project.' },
-  { icon: ClipboardList, title: 'Collecting your requirements', text: 'Location, type of building, budget and preferred timeline, captured once and shared accurately with every company.' },
-  { icon: CalendarCheck, title: 'Coordinating meetings and assessments', text: 'We arrange the first meeting and the site assessment so you get an evaluation, cost estimate and technical details.' },
-  { icon: Scale, title: 'Helping you compare offers', text: 'Prices, scope of work and schedules side by side, so you make an informed decision rather than a rushed one.' },
-  { icon: MessagesSquare, title: 'Following up until agreement', text: 'We keep communication moving between both parties until the construction agreement is signed.' },
+  { icon: Handshake, title: 'Matching you with a vetted builder', text: 'We choose a construction company we have checked, whose services match your project, and manage the relationship for you.' },
+  { icon: ClipboardList, title: 'Collecting your requirements', text: 'Location, type of building, budget and preferred timeline, captured once and shared accurately with your builder.' },
+  { icon: CalendarCheck, title: 'Agreeing the budget', text: 'Your builder reviews the project and confirms a budget. If it is outside your range, you decide whether to accept it.' },
+  { icon: Scale, title: 'On your side on price', text: 'We check the builder’s budget against your range and explain any difference, so you make an informed decision rather than a rushed one.' },
+  { icon: MessagesSquare, title: 'Progress updates until handover', text: 'Follow every stage of the build with photos and videos posted to your dashboard, with our team as your single point of contact.' },
 ]
 
 export function Services({ showHeader = true }: { showHeader?: boolean }) {
@@ -34,7 +34,7 @@ export function Services({ showHeader = true }: { showHeader?: boolean }) {
         <div className="flex flex-col justify-center rounded-2xl bg-gradient-to-br from-navy-800 to-navy-950 p-6 text-white">
           <p className="font-display text-lg font-bold">What we are not</p>
           <p className="mt-2 text-sm leading-relaxed text-slate-300">
-            Mumin Build Connect is not a contractor or an engineer. The technical responsibility and the implementation of your project lie with the construction company and the professionals you agree with.
+            Mumin Build Connect is not a contractor or an engineer. The technical responsibility and the implementation of your project lie with the construction company carrying out the work.
           </p>
         </div>
       </div>

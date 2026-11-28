@@ -1,54 +1,93 @@
 import { Link } from 'react-router'
-import { AlertTriangle, ArrowRight, BadgeCheck, Building2, ClipboardList, FileCheck2, Inbox, TrendingUp } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Banknote, ClipboardList, Clock3, HandCoins, Inbox, Wallet } from 'lucide-react'
+import {
+  ChartCard,
+  ChartSkeleton,
+  CommissionBarChart,
+  DashboardHeader,
+  ErrorPanel,
+  KpiCard,
+  ListCard,
+  ListEmpty,
+  ListSkeleton,
+  PipelineFunnel,
+  ProjectTypeDonut,
+  TrendAreaChart,
+  CHART_COLORS,
+  fmtCompactMoney,
+  lastTwo,
+} from '@/components/dashboard'
 import { StatusBadge } from '@/components/ui/Badge'
 import { ButtonLink } from '@/components/ui/Button'
-import { Card, CardBody, CardHeader } from '@/components/ui/Card'
-import { PageHeader, StatCard } from '@/components/ui/Misc'
-import { PROJECT_TYPES, STATUS, STATUS_LIST } from '@/lib/constants'
-import { cx, timeAgo } from '@/lib/format'
+import { PROJECT_TYPES } from '@/lib/constants'
+import { fmtMoney, timeAgo } from '@/lib/format'
 import { useTitle } from '@/lib/hooks'
-import type { Inquiry } from '@/lib/types'
+import type { AdminStats, Inquiry } from '@/lib/types'
+import { useStats } from '@/lib/useStats'
 import { useStore } from '@/store/store-context'
 
 const DAY = 86_400_000
+const STATUS_CHANGES = new Set(['created', 'status', 'assigned', 'decision', 'budget', 'cancelled'])
 
-function attention(i: Inquiry): string | null {
-  const age = Date.now() - new Date(i.updatedAt).getTime()
-  if (i.status === 'submitted' && age > DAY) return 'Waiting for review for more than a day'
-  if (i.status === 'under_review' && age > 3 * DAY) return 'Under review for more than 3 days without a match'
-  if (i.status === 'matched' && age > 7 * DAY) return 'Matched a week ago, no meeting scheduled'
-  if (i.status === 'meeting_scheduled' && i.meetingAt && new Date(i.meetingAt).getTime() < Date.now() - DAY) return 'Meeting date has passed, record the outcome'
-  return null
+/** When the inquiry entered its current state (latest workflow activity, else creation). */
+function enteredAt(i: Inquiry): number {
+  let t = new Date(i.createdAt).getTime()
+  for (const a of i.activity) if (STATUS_CHANGES.has(a.type)) t = Math.max(t, new Date(a.at).getTime())
+  return t
+}
+
+function attention(i: Inquiry, now: number): string | null {
+  const age = now - enteredAt(i)
+  switch (i.status) {
+    case 'submitted':
+      return age > DAY ? 'Waiting for review for more than a day' : null
+    case 'under_review':
+      return age > 3 * DAY && !i.assignments.some((a) => a.outcome === 'pending') ? 'Under review for more than 3 days without a company' : null
+    case 'assigned': {
+      const pending = i.assignments.find((a) => a.outcome === 'pending')
+      const since = pending ? new Date(pending.createdAt).getTime() : enteredAt(i)
+      return now - since > 3 * DAY ? 'Company has not decided for more than 3 days' : null
+    }
+    case 'budget_proposed':
+      return age > 3 * DAY ? 'Budget offer waiting on the customer for more than 3 days' : null
+    case 'approved': {
+      const since = i.approvedAt ? new Date(i.approvedAt).getTime() : enteredAt(i)
+      return now - since > 7 * DAY && i.progress.length === 0 ? 'Approved over a week ago, no progress posted yet' : null
+    }
+    default:
+      return null
+  }
 }
 
 export default function AdminDashboard() {
   useTitle('Overview')
-  const { inquiries, companies, users } = useStore()
+  const { inquiries, loading: storeLoading } = useStore()
+  const { stats, loading, refreshing, error, reload } = useStats<AdminStats>()
+  const s = stats?.role === 'admin' ? stats : null
+  const busy = loading || (!s && !error)
 
-  const count = (...s: Inquiry['status'][]) => inquiries.filter((i) => s.includes(i.status)).length
-  const total = inquiries.length
-  const awaiting = count('submitted')
-  const inProgress = count('under_review', 'matched', 'meeting_scheduled')
-  const agreements = count('agreement', 'completed')
-  const conversion = total ? Math.round((agreements / total) * 100) : 0
-  const verified = companies.filter((c) => c.verified && c.active).length
-  const pending = companies.filter((c) => !c.verified && c.active).length
-  const customers = users.filter((u) => u.role === 'customer').length
-
-  const needs = inquiries.map((i) => ({ i, why: attention(i) })).filter((x): x is { i: Inquiry; why: string } => !!x.why).sort((a, b) => a.i.updatedAt.localeCompare(b.i.updatedAt))
-  const recent = [...inquiries].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 5)
+  // eslint-disable-next-line react-hooks/purity -- relative ages only need render-time precision
+  const now = Date.now()
+  const needs = inquiries
+    .map((i) => ({ i, why: attention(i, now) }))
+    .filter((x): x is { i: Inquiry; why: string } => x.why !== null)
+    .sort((a, b) => enteredAt(a.i) - enteredAt(b.i))
+  const recent = [...inquiries].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 6)
   const feed = inquiries
     .flatMap((i) => i.activity.map((a) => ({ a, i })))
     .sort((x, y) => y.a.at.localeCompare(x.a.at))
     .slice(0, 8)
-  const maxCount = Math.max(1, ...STATUS_LIST.map((s) => count(s)))
+
+  const monthly = s?.monthly ?? []
+  const t = s?.totals
+  const commission = (m: (typeof monthly)[number]) => m.customerCommission + m.companyCommission
 
   return (
     <>
-      <PageHeader
+      <DashboardHeader
         eyebrow="Admin overview"
         title="Good day. Here is where things stand."
-        description={`${customers} registered customers · ${verified} verified companies`}
+        description={t ? `${t.customers} registered customers · ${t.activeCompanies} of ${t.companies} companies active` : 'Inquiries, budgets and commission across Mumin Build Connect.'}
         actions={
           <ButtonLink to="/admin/inquiries?status=submitted" variant="gold">
             <Inbox className="size-4" /> Review new inquiries
@@ -56,126 +95,171 @@ export default function AdminDashboard() {
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Total inquiries" value={total} icon={<ClipboardList className="size-6" />} />
-        <StatCard label="Awaiting review" value={awaiting} icon={<Inbox className="size-6" />} tone="amber" hint={awaiting ? 'Respond within one working day' : 'Inbox is clear'} />
-        <StatCard label="In progress" value={inProgress} icon={<TrendingUp className="size-6" />} tone="gold" hint="Review, matched or meeting" />
-        <StatCard label="Agreements" value={agreements} icon={<FileCheck2 className="size-6" />} tone="green" hint={`${conversion}% of all inquiries`} />
+      {error && <ErrorPanel className="mb-6" message={error} onRetry={reload} retrying={refreshing} />}
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <KpiCard
+          loading={busy}
+          label="Total inquiries"
+          value={(t?.inquiries ?? 0).toLocaleString('en-US')}
+          icon={<ClipboardList />}
+          delta={lastTwo(monthly, (m) => m.inquiries)}
+          trend={monthly.map((m) => m.inquiries)}
+          hint={t ? `${t.completed} completed` : undefined}
+        />
+        <KpiCard
+          loading={busy}
+          label="Awaiting action"
+          value={(t?.awaitingAction ?? 0).toLocaleString('en-US')}
+          icon={<Clock3 />}
+          tone="amber"
+          hint={t && t.awaitingAction === 0 ? 'Nothing waiting' : 'New, in review, or waiting on a decision'}
+        />
+        <KpiCard
+          loading={busy}
+          label="Approved value"
+          value={fmtCompactMoney(t?.approvedValue ?? 0)}
+          icon={<Banknote />}
+          tone="gold"
+          delta={lastTwo(monthly, (m) => m.approvedValue)}
+          trend={monthly.map((m) => m.approvedValue)}
+          hint={t ? `${t.inProgress} in progress` : undefined}
+        />
+        <KpiCard
+          loading={busy}
+          label="Commission earned"
+          value={fmtCompactMoney(t?.commissionEarned ?? 0)}
+          icon={<HandCoins />}
+          tone="green"
+          delta={lastTwo(monthly, commission)}
+          trend={monthly.map(commission)}
+          hint={t ? `${fmtCompactMoney(t.commissionCollected)} collected · ${fmtCompactMoney(t.commissionOutstanding)} outstanding` : undefined}
+        />
+        <KpiCard
+          loading={busy}
+          label="Commission outstanding"
+          value={fmtCompactMoney(t?.commissionOutstanding ?? 0)}
+          icon={<Wallet />}
+          tone="slate"
+          hint={t && t.commissionEarned > 0 ? `${Math.round((t.commissionOutstanding / t.commissionEarned) * 100)}% of earned still to collect` : 'Nothing to collect yet'}
+          className="sm:col-span-2 lg:col-span-1"
+        />
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-12">
-        <div className="space-y-6 xl:col-span-7">
-          <Card>
-            <CardHeader
-              title="Needs attention"
-              description={needs.length ? `${needs.length} ${needs.length === 1 ? 'inquiry is' : 'inquiries are'} waiting on you.` : 'Nothing is overdue right now.'}
+        <ChartCard className="xl:col-span-7" title="Inquiries per month" description="New inquiries and approved budgets, last 12 months.">
+          {busy ? (
+            <ChartSkeleton height={260} />
+          ) : (
+            <TrendAreaChart
+              ariaLabel="Inquiries per month"
+              data={monthly}
+              series={[
+                { key: 'inquiries', label: 'New inquiries', color: CHART_COLORS.navy },
+                { key: 'approved', label: 'Approved', color: CHART_COLORS.gold },
+              ]}
             />
-            {needs.length > 0 && (
-              <ul className="divide-y divide-slate-100">
-                {needs.map(({ i, why }) => (
-                  <li key={i.id}>
-                    <Link to={`/admin/inquiries/${i.id}`} className="flex items-start gap-3 px-5 py-3.5 transition hover:bg-navy-50/40">
-                      <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-500" />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold text-navy-900">
-                          <span className="font-mono text-xs text-slate-500">{i.ref}</span> · {i.title}
-                        </span>
-                        <span className="block text-xs text-slate-500">{why}</span>
-                      </span>
-                      <StatusBadge status={i.status} />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
+          )}
+        </ChartCard>
 
-          <Card>
-            <CardHeader
-              title="Recent inquiries"
-              action={
-                <Link to="/admin/inquiries" className="inline-flex items-center gap-1 text-sm font-semibold text-navy-800 hover:text-gold-600">
-                  View all <ArrowRight className="size-4" />
-                </Link>
-              }
-            />
-            <ul className="divide-y divide-slate-100">
-              {recent.map((i) => {
-                const customer = users.find((u) => u.id === i.customerId)
-                return (
+        <ChartCard className="xl:col-span-5" title="Commission per month" description="3% from the customer + 3% from the company on each approved budget.">
+          {busy ? <ChartSkeleton height={260} /> : <CommissionBarChart data={monthly} />}
+        </ChartCard>
+
+        <ChartCard
+          className="xl:col-span-7"
+          title="Pipeline"
+          description="Inquiries at each stage. Click a stage to open the list."
+          action={
+            <Link to="/admin/inquiries" className="inline-flex items-center gap-1 text-sm font-semibold text-navy-800 hover:text-gold-600">
+              All <ArrowRight className="size-4" />
+            </Link>
+          }
+        >
+          {busy || !s ? <ChartSkeleton height={260} /> : <PipelineFunnel byStatus={s.byStatus} hrefFor={(st) => `/admin/inquiries?status=${st}`} />}
+        </ChartCard>
+
+        <ChartCard className="xl:col-span-5" title="Project types" description="What customers want to build.">
+          {busy || !s ? <ChartSkeleton height={220} /> : <ProjectTypeDonut data={s.byProjectType} />}
+        </ChartCard>
+
+        <div className="space-y-6 xl:col-span-7">
+          <ListCard
+            title="Needs attention"
+            description={
+              storeLoading ? 'Checking…' : needs.length ? `${needs.length} ${needs.length === 1 ? 'inquiry is' : 'inquiries are'} overdue.` : 'Nothing is overdue right now.'
+            }
+          >
+            {storeLoading ? (
+              <ListSkeleton rows={3} />
+            ) : (
+              needs.length > 0 && (
+                <ul className="divide-y divide-slate-100">
+                  {needs.map(({ i, why }) => (
+                    <li key={i.id}>
+                      <Link to={`/admin/inquiries/${i.id}`} className="flex items-start gap-3 px-5 py-3.5 transition hover:bg-navy-50/40">
+                        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-semibold text-navy-900">
+                            <span className="font-mono text-xs text-slate-500">{i.ref}</span> · {i.title}
+                          </span>
+                          <span className="block text-xs text-slate-500">{why}</span>
+                        </span>
+                        <StatusBadge status={i.status} />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )
+            )}
+          </ListCard>
+
+          <ListCard
+            title="Recent inquiries"
+            action={
+              <Link to="/admin/inquiries" className="inline-flex items-center gap-1 text-sm font-semibold text-navy-800 hover:text-gold-600">
+                View all <ArrowRight className="size-4" />
+              </Link>
+            }
+          >
+            {storeLoading ? (
+              <ListSkeleton />
+            ) : recent.length === 0 ? (
+              <ListEmpty icon={<Inbox />} title="No inquiries yet" description="New customer inquiries will show up here." />
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {recent.map((i) => (
                   <li key={i.id}>
                     <Link to={`/admin/inquiries/${i.id}`} className="flex items-center gap-4 px-5 py-3.5 transition hover:bg-navy-50/40">
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-semibold text-navy-900">{i.title}</span>
-                        <span className="block text-xs text-slate-500">
-                          {customer?.name ?? 'Unknown'} · {PROJECT_TYPES[i.projectType].label} · {i.city}
+                        <span className="block truncate text-xs text-slate-500">
+                          {i.customer?.name ?? 'Unknown customer'} · {PROJECT_TYPES[i.projectType]?.label ?? i.projectType} · {i.city}
+                          {i.approvedBudget ? ` · ${fmtMoney(i.approvedBudget)}` : ''}
                         </span>
                       </span>
                       <StatusBadge status={i.status} />
                       <span className="hidden w-20 text-right text-xs text-slate-500 sm:block">{timeAgo(i.createdAt)}</span>
                     </Link>
                   </li>
-                )
-              })}
-            </ul>
-          </Card>
+                ))}
+              </ul>
+            )}
+          </ListCard>
         </div>
 
-        <div className="space-y-6 xl:col-span-5">
-          <Card>
-            <CardHeader title="Pipeline" description="Inquiries by stage." />
-            <CardBody>
-              <ul className="space-y-3" aria-label="Inquiries by status">
-                {STATUS_LIST.map((s) => {
-                  const n = count(s)
-                  return (
-                    <li key={s}>
-                      <Link to={`/admin/inquiries?status=${s}`} className="group block">
-                        <span className="flex items-center justify-between text-sm">
-                          <span className="font-medium text-slate-700 group-hover:text-navy-900">{STATUS[s].label}</span>
-                          <span className="font-semibold tabular-nums text-navy-900">{n}</span>
-                        </span>
-                        <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-slate-100">
-                          <span className={cx('block h-full rounded-full', s === 'cancelled' ? 'bg-slate-300' : 'bg-navy-700')} style={{ width: `${(n / maxCount) * 100}%` }} />
-                        </span>
-                      </Link>
-                    </li>
-                  )
-                })}
-              </ul>
-            </CardBody>
-          </Card>
-
-          <Card>
-            <CardHeader
-              title="Companies"
-              action={
-                <Link to="/admin/companies" className="inline-flex items-center gap-1 text-sm font-semibold text-navy-800 hover:text-gold-600">
-                  Manage <ArrowRight className="size-4" />
-                </Link>
-              }
-            />
-            <CardBody className="grid grid-cols-2 gap-4">
-              <div className="rounded-xl bg-emerald-50 p-4">
-                <BadgeCheck className="size-5 text-emerald-600" />
-                <p className="mt-2 font-display text-2xl font-extrabold text-navy-900">{verified}</p>
-                <p className="text-xs text-slate-600">Verified & active</p>
-              </div>
-              <Link to="/admin/companies" className="rounded-xl bg-amber-50 p-4 transition hover:bg-amber-100">
-                <Building2 className="size-5 text-amber-600" />
-                <p className="mt-2 font-display text-2xl font-extrabold text-navy-900">{pending}</p>
-                <p className="text-xs text-slate-600">Pending verification</p>
-              </Link>
-            </CardBody>
-          </Card>
-
-          <Card>
-            <CardHeader title="Latest activity" />
+        <ListCard className="xl:col-span-5 xl:self-start" title="Latest activity">
+          {storeLoading ? (
+            <ListSkeleton rows={6} />
+          ) : feed.length === 0 ? (
+            <ListEmpty title="No activity yet" />
+          ) : (
             <ul className="divide-y divide-slate-100">
               {feed.map(({ a, i }) => (
                 <li key={a.id} className="px-5 py-3">
                   <p className="text-sm text-slate-800">{a.text}</p>
-                  <p className="text-xs text-slate-500">
+                  {a.detail && <p className="mt-0.5 text-xs text-slate-600">{a.detail}</p>}
+                  <p className="mt-0.5 text-xs text-slate-500">
                     <Link to={`/admin/inquiries/${i.id}`} className="font-mono font-semibold text-navy-700 hover:underline">
                       {i.ref}
                     </Link>{' '}
@@ -184,8 +268,8 @@ export default function AdminDashboard() {
                 </li>
               ))}
             </ul>
-          </Card>
-        </div>
+          )}
+        </ListCard>
       </div>
     </>
   )

@@ -25,3 +25,11 @@ dist-ssr
 
 # Playwright MCP artifacts
 .playwright-mcp
+
+# Backend secrets, uploads and Python artefacts
+.env
+backend/uploads/
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/

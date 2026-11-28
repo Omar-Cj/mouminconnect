@@ -11,7 +11,6 @@ import { cx } from '@/lib/format'
 const links = [
   { to: '/how-it-works', label: 'How it works' },
   { to: '/services', label: 'Services' },
-  { to: '/companies', label: 'Companies' },
   { to: '/about', label: 'About' },
   { to: '/contact', label: 'Contact' },
 ]
@@ -52,7 +51,7 @@ export function Navbar() {
               </ButtonLink>
               <div className="ml-1 flex items-center gap-2 border-l border-slate-200 pl-3">
                 <Avatar name={user.name} size="sm" />
-                <button onClick={logout} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-navy-900" aria-label="Log out" title="Log out">
+                <button onClick={() => void logout()} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-navy-900" aria-label="Log out" title="Log out">
                   <LogOut className="size-4" />
                 </button>
               </div>
@@ -100,7 +99,7 @@ export function Navbar() {
                   <ButtonLink to={homeFor(user.role)} variant="primary">
                     <LayoutDashboard className="size-4" /> {user.role === 'admin' ? 'Admin panel' : 'My dashboard'}
                   </ButtonLink>
-                  <button onClick={() => { setOpen(false); logout() }} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-50">
+                  <button onClick={() => { setOpen(false); void logout() }} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-50">
                     <LogOut className="size-4" /> Log out
                   </button>
                 </>

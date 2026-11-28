@@ -12,7 +12,7 @@ export default function ServicesPage() {
       <PageIntro
         eyebrow="Adeegyada aan bixino"
         title="Matching, coordination and follow-up, so you can focus on the build"
-        lead="We simplify the process by providing connections, arranging meetings, getting quotations and comparing services, so you can make an informed decision."
+        lead="We match you with a vetted builder, agree the budget with them and keep you updated with progress photos and videos, so you can focus on your plans."
       />
       <Services showHeader={false} />
       <ProjectTypes />

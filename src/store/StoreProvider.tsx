@@ -1,218 +1,279 @@
-import type { ReactNode } from 'react'
-import { StoreContext, type AuthResult, type RegisterInput, type StoreValue } from './store-context'
-import type { Activity, Company, CompanyInput, Inquiry, InquiryStatus, Message, NewInquiryInput, Note, Session, User } from '@/lib/types'
-import { STATUS, STORAGE_KEYS } from '@/lib/constants'
-import { hashPassword } from '@/lib/auth'
-import { fmtMoney, slugify } from '@/lib/format'
-import { usePersistentState } from '@/lib/hooks'
-import { nowIso, uid } from '@/lib/id'
-import { remove } from '@/lib/storage'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Loader2 } from 'lucide-react'
+import { StoreContext, type StoreValue } from './store-context'
+import { api, ApiError } from '@/lib/api'
+import type { Company, CustomerRow, Inquiry, Role, User } from '@/lib/types'
 
-function nextRef(inquiries: Inquiry[]): string {
-  const max = inquiries.reduce((m, i) => {
-    const n = Number(i.ref.replace(/\D/g, ''))
-    return Number.isFinite(n) ? Math.max(m, n) : m
-  }, 1000)
-  return `MBC-${max + 1}`
+type InquiryRes = { inquiry: Inquiry }
+type CompanyRes = { company: Company }
+type UserRes = { user: User }
+
+function FullPageSpinner() {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-slate-50" role="status" aria-live="polite">
+      <Loader2 className="size-8 animate-spin text-navy-700" aria-hidden />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [users, setUsers] = usePersistentState<User[]>(STORAGE_KEYS.users, () => [])
-  const [companies, setCompanies] = usePersistentState<Company[]>(STORAGE_KEYS.companies, () => [])
-  const [inquiries, setInquiries] = usePersistentState<Inquiry[]>(STORAGE_KEYS.inquiries, () => [])
-  const [session, setSession] = usePersistentState<Session | null>(STORAGE_KEYS.session, () => null)
+  const [user, setUser] = useState<User | null>(null)
+  const [booting, setBooting] = useState(true)
+  const [dataLoading, setDataLoading] = useState(true)
+  const [inquiries, setInquiries] = useState<Inquiry[]>([])
+  const [companies, setCompanies] = useState<Company[]>([])
+  const [customers, setCustomers] = useState<CustomerRow[]>([])
+  /** Bumped on every sign-in / sign-out so late responses from a previous session are ignored. */
+  const session = useRef(0)
 
-  const user = session ? (users.find((u) => u.id === session.userId) ?? null) : null
+  const clearData = useCallback(() => {
+    setInquiries([])
+    setCompanies([])
+    setCustomers([])
+  }, [])
 
-  const actor = () => ({ byId: user?.id ?? 'system', byName: user?.name ?? 'System' })
+  const signedOut = useCallback(() => {
+    session.current++
+    setUser(null)
+    clearData()
+    setDataLoading(false)
+  }, [clearData])
 
-  const activity = (type: Activity['type'], text: string): Activity => ({ id: uid('act_'), type, text, at: nowIso(), ...actor() })
+  /** Load everything the given role may see. */
+  const loadFor = useCallback(
+    async (role: Role) => {
+      const s = session.current
+      try {
+        const [inq, comp, cust] = await Promise.all([
+          api.get<{ inquiries: Inquiry[] }>('/inquiries'),
+          role === 'admin' ? api.get<{ companies: Company[] }>('/companies') : Promise.resolve({ companies: [] as Company[] }),
+          role === 'admin' ? api.get<{ customers: CustomerRow[] }>('/customers') : Promise.resolve({ customers: [] as CustomerRow[] }),
+        ])
+        if (s !== session.current) return
+        setInquiries(inq.inquiries)
+        setCompanies(comp.companies)
+        setCustomers(cust.customers)
+      } catch (e) {
+        if (s !== session.current) return
+        if (e instanceof ApiError && e.status === 401) signedOut()
+        else console.error('Failed to load data', e)
+      } finally {
+        if (s === session.current) setDataLoading(false)
+      }
+    },
+    [signedOut],
+  )
 
-  const patch = (id: string, fn: (i: Inquiry) => Inquiry) =>
-    setInquiries((prev) => prev.map((i) => (i.id === id ? { ...fn(i), updatedAt: nowIso() } : i)))
+  const signedIn = useCallback(
+    (u: User) => {
+      session.current++
+      clearData()
+      setDataLoading(true)
+      setUser(u)
+      void loadFor(u.role)
+    },
+    [clearData, loadFor],
+  )
 
-  const customerMessage = (text: string): Message => ({
-    id: uid('msg_'),
-    fromId: user?.id ?? 'system',
-    fromName: user?.name ?? 'Mumin Build Connect',
-    fromRole: user?.role ?? 'admin',
-    text,
-    at: nowIso(),
-  })
-
-  // ---------- auth ----------
-  const login = async (email: string, password: string): Promise<AuthResult> => {
-    const u = users.find((x) => x.email.toLowerCase() === email.trim().toLowerCase())
-    if (!u) return { ok: false, error: 'No account found with that email address.' }
-    const hash = await hashPassword(password)
-    if (hash !== u.passwordHash) return { ok: false, error: 'Incorrect password. Please try again.' }
-    setSession({ userId: u.id })
-    return { ok: true, user: u }
-  }
-
-  const register = async (input: RegisterInput): Promise<AuthResult> => {
-    const email = input.email.trim().toLowerCase()
-    if (users.some((x) => x.email.toLowerCase() === email)) {
-      return { ok: false, error: 'An account with this email already exists. Try logging in instead.' }
+  // boot: who am I?
+  useEffect(() => {
+    let alive = true
+    api
+      .get<{ user: User | null }>('/auth/me')
+      .then((res) => {
+        if (!alive) return
+        if (res.user) signedIn(res.user)
+        else signedOut()
+      })
+      .catch(() => alive && signedOut())
+      .finally(() => alive && setBooting(false))
+    return () => {
+      alive = false
     }
-    const u: User = {
-      id: uid('u_'),
-      name: input.name.trim(),
-      email,
-      phone: input.phone.trim(),
-      city: input.city,
-      role: 'customer',
-      passwordHash: await hashPassword(input.password),
-      createdAt: nowIso(),
+  }, [signedIn, signedOut])
+
+  // refresh silently when the tab regains focus (other roles may have acted meanwhile)
+  const role = user?.role
+  useEffect(() => {
+    if (!role) return
+    let last = Date.now()
+    const onFocus = () => {
+      if (Date.now() - last < 15_000) return
+      last = Date.now()
+      void loadFor(role)
     }
-    setUsers((prev) => [...prev, u])
-    setSession({ userId: u.id })
-    return { ok: true, user: u }
-  }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [role, loadFor])
 
-  const logout = () => {
-    setSession(null)
-    remove(STORAGE_KEYS.session)
-  }
-
-  const updateProfile: StoreValue['updateProfile'] = (p) => {
-    if (!user) return
-    setUsers((prev) => prev.map((u) => (u.id === user.id ? { ...u, ...p } : u)))
-  }
-
-  const changePassword: StoreValue['changePassword'] = async (current, next) => {
-    if (!user) return { ok: false, error: 'Not signed in.' }
-    const currentHash = await hashPassword(current)
-    if (currentHash !== user.passwordHash) return { ok: false, error: 'Your current password is incorrect.' }
-    const passwordHash = await hashPassword(next)
-    setUsers((prev) => prev.map((u) => (u.id === user.id ? { ...u, passwordHash } : u)))
-    return { ok: true }
-  }
-
-  // ---------- inquiries ----------
-  const createInquiry: StoreValue['createInquiry'] = (input: NewInquiryInput) => {
-    if (!user) return null
-    const ts = nowIso()
-    const inquiry: Inquiry = {
-      id: uid('inq_'),
-      ref: nextRef(inquiries),
-      customerId: user.id,
-      ...input,
-      status: 'submitted',
-      matchedCompanyId: null,
-      meetingAt: null,
-      agreementValue: null,
-      createdAt: ts,
-      updatedAt: ts,
-      activity: [{ id: uid('act_'), type: 'created', text: 'Inquiry submitted', at: ts, byId: user.id, byName: user.name }],
-      messages: [],
-      notes: [],
+  // ---------- helpers ----------
+  /** Runs an API call; a 401 means the session expired, so drop to signed-out. */
+  const call = async <T,>(fn: () => Promise<T>): Promise<T> => {
+    try {
+      return await fn()
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401 && user) signedOut()
+      throw e
     }
-    setInquiries((prev) => [inquiry, ...prev])
+  }
+
+  const upsertInquiry = (inq: Inquiry) =>
+    setInquiries((prev) => (prev.some((i) => i.id === inq.id) ? prev.map((i) => (i.id === inq.id ? inq : i)) : [inq, ...prev]))
+
+  const upsertCompany = (c: Company) =>
+    setCompanies((prev) => (prev.some((x) => x.id === c.id) ? prev.map((x) => (x.id === c.id ? c : x)) : [c, ...prev]))
+
+  const inquiryAction = async (path: string, body?: Record<string, unknown> | FormData): Promise<Inquiry> => {
+    const { inquiry } = await call(() => api.post<InquiryRes>(path, body))
+    upsertInquiry(inquiry)
     return inquiry
   }
 
-  const setStatus: StoreValue['setStatus'] = (id, status, note) =>
-    patch(id, (i) => ({
-      ...i,
-      status,
-      activity: [...i.activity, activity('status', `Status changed to ${STATUS[status].label}${note ? ` — ${note}` : ''}`)],
-    }))
-
-  const matchCompany: StoreValue['matchCompany'] = (id, companyId, messageToCustomer) => {
-    const c = companies.find((x) => x.id === companyId)
-    if (!c) return
-    patch(id, (i) => ({
-      ...i,
-      status: 'matched' as InquiryStatus,
-      matchedCompanyId: companyId,
-      meetingAt: null,
-      activity: [...i.activity, activity('match', `${i.matchedCompanyId ? 'Re-matched' : 'Matched'} with ${c.name}`)],
-      messages: messageToCustomer?.trim() ? [...i.messages, customerMessage(messageToCustomer.trim())] : i.messages,
-    }))
+  /** Assignment counts on companies change when inquiries move; refresh them quietly for admin. */
+  const refreshCompanies = () => {
+    if (user?.role !== 'admin') return
+    api
+      .get<{ companies: Company[] }>('/companies')
+      .then((r) => setCompanies(r.companies))
+      .catch(() => {})
   }
 
-  const scheduleMeeting: StoreValue['scheduleMeeting'] = (id, at, messageToCustomer) =>
-    patch(id, (i) => {
-      const c = companies.find((x) => x.id === i.matchedCompanyId)
-      return {
-        ...i,
-        status: 'meeting_scheduled' as InquiryStatus,
-        meetingAt: at,
-        activity: [...i.activity, activity('meeting', `Meeting scheduled${c ? ` with ${c.name}` : ''}`)],
-        messages: messageToCustomer?.trim() ? [...i.messages, customerMessage(messageToCustomer.trim())] : i.messages,
-      }
-    })
+  const clean = (s?: string) => (s && s.trim() ? s.trim() : undefined)
 
-  const recordAgreement: StoreValue['recordAgreement'] = (id, value, messageToCustomer) =>
-    patch(id, (i) => ({
-      ...i,
-      status: 'agreement' as InquiryStatus,
-      agreementValue: value,
-      activity: [...i.activity, activity('agreement', `Agreement reached${value ? ` — contract value ${fmtMoney(value)}` : ''}`)],
-      messages: messageToCustomer?.trim() ? [...i.messages, customerMessage(messageToCustomer.trim())] : i.messages,
-    }))
-
-  const cancelInquiry: StoreValue['cancelInquiry'] = (id, reason) =>
-    patch(id, (i) => ({
-      ...i,
-      status: 'cancelled' as InquiryStatus,
-      activity: [...i.activity, activity('cancelled', `Inquiry cancelled${reason ? ` — ${reason}` : ''}`)],
-    }))
-
-  const addMessage: StoreValue['addMessage'] = (id, text) => {
-    if (!text.trim()) return
-    patch(id, (i) => ({
-      ...i,
-      messages: [...i.messages, customerMessage(text.trim())],
-      activity: [...i.activity, activity('message', `${user?.name ?? 'Someone'} sent a message`)],
-    }))
-  }
-
-  const addNote: StoreValue['addNote'] = (id, text) => {
-    if (!text.trim()) return
-    const n: Note = { id: uid('note_'), text: text.trim(), at: nowIso(), ...actor() }
-    patch(id, (i) => ({ ...i, notes: [...i.notes, n] }))
-  }
-
-  // ---------- companies ----------
-  const addCompany: StoreValue['addCompany'] = (input: CompanyInput) => {
-    const base = slugify(input.name) || 'company'
-    let slug = base
-    let n = 2
-    while (companies.some((c) => c.slug === slug)) slug = `${base}-${n++}`
-    const c: Company = { ...input, id: uid('c_'), slug, createdAt: nowIso() }
-    setCompanies((prev) => [c, ...prev])
-    return c
-  }
-
-  const updateCompany: StoreValue['updateCompany'] = (id, p) =>
-    setCompanies((prev) => prev.map((c) => (c.id === id ? { ...c, ...p } : c)))
-
-  const deleteCompany: StoreValue['deleteCompany'] = (id) => setCompanies((prev) => prev.filter((c) => c.id !== id))
-
+  // ---------- value ----------
   const value: StoreValue = {
-    users,
-    companies,
-    inquiries,
     user,
-    login,
-    register,
-    logout,
-    updateProfile,
-    changePassword,
-    createInquiry,
-    setStatus,
-    matchCompany,
-    scheduleMeeting,
-    recordAgreement,
-    cancelInquiry,
-    addMessage,
-    addNote,
-    addCompany,
-    updateCompany,
-    deleteCompany,
+    inquiries,
+    companies,
+    customers,
+    loading: booting || dataLoading,
+
+    refresh: async () => {
+      if (user) await loadFor(user.role)
+    },
+
+    loadInquiry: async (id) => {
+      const { inquiry } = await call(() => api.get<InquiryRes>(`/inquiries/${encodeURIComponent(id)}`))
+      upsertInquiry(inquiry)
+      return inquiry
+    },
+
+    // auth
+    login: async (email, password) => {
+      const { user: u } = await api.post<UserRes>('/auth/login', { email: email.trim(), password })
+      signedIn(u)
+      return u
+    },
+    register: async (input) => {
+      const { user: u } = await api.post<UserRes>('/auth/register', {
+        name: input.name.trim(),
+        email: input.email.trim(),
+        phone: input.phone.trim(),
+        city: input.city,
+        password: input.password,
+      })
+      signedIn(u)
+      return u
+    },
+    logout: async () => {
+      try {
+        await api.post('/auth/logout')
+      } catch {
+        /* signed out locally either way */
+      }
+      signedOut()
+    },
+    updateProfile: async (patch) => {
+      const { user: u } = await call(() => api.patch<UserRes>('/auth/profile', patch))
+      setUser(u)
+      return u
+    },
+    changePassword: async (current, next) => {
+      await call(() => api.post('/auth/password', { current, next }))
+    },
+
+    // customer
+    createInquiry: async (input) => {
+      const { inquiry } = await call(() => api.post<InquiryRes>('/inquiries', { ...input }))
+      upsertInquiry(inquiry)
+      return inquiry
+    },
+    cancelInquiry: async (id, reason) => {
+      const inq = await inquiryAction(`/inquiries/${id}/cancel`, { reason: clean(reason) })
+      refreshCompanies()
+      return inq
+    },
+    respondToBudget: (id, accept, reason) => inquiryAction(`/inquiries/${id}/budget-response`, { accept, reason: clean(reason) }),
+    sendMessage: (id, text, channel) =>
+      inquiryAction(`/inquiries/${id}/messages`, user?.role === 'admin' ? { text: text.trim(), channel: channel ?? 'customer' } : { text: text.trim() }),
+
+    // admin
+    startReview: (id) => inquiryAction(`/inquiries/${id}/review`),
+    assignCompany: async (id, companyId, messageToCustomer, messageToCompany) => {
+      const inq = await inquiryAction(`/inquiries/${id}/assign`, {
+        companyId,
+        messageToCustomer: clean(messageToCustomer),
+        messageToCompany: clean(messageToCompany),
+      })
+      refreshCompanies()
+      return inq
+    },
+    completeInquiry: (id, note) => inquiryAction(`/inquiries/${id}/complete`, { note: clean(note) }),
+    reopenInquiry: async (id, note) => {
+      const inq = await inquiryAction(`/inquiries/${id}/reopen`, { note: clean(note) })
+      refreshCompanies()
+      return inq
+    },
+    addNote: (id, text) => inquiryAction(`/inquiries/${id}/notes`, { text: text.trim() }),
+    setCommissionPaid: (id, side, paid) => inquiryAction(`/inquiries/${id}/commission-paid`, { side, paid }),
+
+    // company
+    decide: async (id, action, amount, reason) => {
+      const body: Record<string, unknown> = { action }
+      if (amount !== undefined) body.amount = amount
+      if (clean(reason)) body.reason = clean(reason)
+      const { inquiry } = await call(() => api.post<InquiryRes>(`/inquiries/${id}/decision`, body))
+      // a rejected inquiry is no longer assigned to this company, so it leaves the company's list
+      if (action === 'reject' && user?.role === 'company') setInquiries((prev) => prev.filter((i) => i.id !== id))
+      else upsertInquiry(inquiry)
+      return inquiry
+    },
+    postProgress: (id, input) => {
+      const fd = new FormData()
+      fd.append('stage', input.stage)
+      fd.append('title', input.title.trim())
+      fd.append('note', input.note.trim())
+      for (const f of input.files) fd.append('media', f, f.name)
+      return inquiryAction(`/inquiries/${id}/progress`, fd)
+    },
+
+    // companies
+    addCompany: async (input, login) => {
+      const body: Record<string, unknown> = { ...input }
+      if (login?.email) body.login = { email: login.email.trim(), password: login.password ?? '' }
+      const { company } = await call(() => api.post<CompanyRes>('/companies', body))
+      upsertCompany(company)
+      return company
+    },
+    updateCompany: async (id, patch) => {
+      const { company } = await call(() => api.patch<CompanyRes>(`/companies/${id}`, patch))
+      upsertCompany(company)
+      return company
+    },
+    deleteCompany: async (id) => {
+      await call(() => api.del(`/companies/${id}`))
+      setCompanies((prev) => prev.filter((c) => c.id !== id))
+    },
+    setCompanyLogin: async (id, email, password) => {
+      const body: Record<string, unknown> = { email: email.trim() }
+      if (password) body.password = password
+      const { company } = await call(() => api.post<CompanyRes>(`/companies/${id}/login`, body))
+      upsertCompany(company)
+      return company
+    },
   }
 
+  if (booting) return <FullPageSpinner />
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }

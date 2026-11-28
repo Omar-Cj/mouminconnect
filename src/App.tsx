@@ -5,8 +5,6 @@ import { ScrollToTop } from '@/components/ScrollToTop'
 import Home from '@/pages/public/Home'
 import HowItWorks from '@/pages/public/HowItWorks'
 import ServicesPage from '@/pages/public/ServicesPage'
-import Companies from '@/pages/public/Companies'
-import CompanyDetail from '@/pages/public/CompanyDetail'
 import About from '@/pages/public/About'
 import Contact from '@/pages/public/Contact'
 import NotFound from '@/pages/public/NotFound'
@@ -24,6 +22,10 @@ import AdminInquiryDetail from '@/pages/admin/InquiryDetail'
 import AdminCompanies from '@/pages/admin/Companies'
 import AdminCompanyForm from '@/pages/admin/CompanyForm'
 import AdminCustomers from '@/pages/admin/Customers'
+import CompanyShell from '@/pages/company/CompanyShell'
+import CompanyDashboard from '@/pages/company/Dashboard'
+import CompanyInquiries from '@/pages/company/Inquiries'
+import CompanyInquiryDetail from '@/pages/company/InquiryDetail'
 
 export default function App() {
   return (
@@ -34,8 +36,6 @@ export default function App() {
           <Route index element={<Home />} />
           <Route path="how-it-works" element={<HowItWorks />} />
           <Route path="services" element={<ServicesPage />} />
-          <Route path="companies" element={<Companies />} />
-          <Route path="companies/:slug" element={<CompanyDetail />} />
           <Route path="about" element={<About />} />
           <Route path="contact" element={<Contact />} />
           <Route path="*" element={<NotFound />} />
@@ -64,6 +64,15 @@ export default function App() {
             <Route path="companies/new" element={<AdminCompanyForm />} />
             <Route path="companies/:id/edit" element={<AdminCompanyForm />} />
             <Route path="customers" element={<AdminCustomers />} />
+          </Route>
+        </Route>
+
+        <Route element={<RequireAuth role="company" />}>
+          <Route path="company" element={<CompanyShell />}>
+            <Route index element={<CompanyDashboard />} />
+            <Route path="inquiries" element={<CompanyInquiries />} />
+            <Route path="inquiries/:id" element={<CompanyInquiryDetail />} />
+            <Route path="profile" element={<Profile />} />
           </Route>
         </Route>
       </Routes>
