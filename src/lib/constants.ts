@@ -1,4 +1,4 @@
-import type { InquiryStatus, ProgressStage, ProjectType, Timeline } from './types'
+import type { Furnishing, InquiryStatus, LandUse, ProgressStage, ProjectType, RentPropertyType, RequestKind, Timeline } from './types'
 
 export const BRAND = {
   name: 'Mumin Build Connect',
@@ -20,6 +20,60 @@ export const BRAND = {
 } as const
 
 export const WHATSAPP_URL = `https://wa.me/${BRAND.phoneRaw}`
+
+/** The three things a customer can request. Icons live in components/ui/ProjectTypeIcon.tsx (KindIcon). */
+export const REQUEST_KINDS: Record<RequestKind, { label: string; labelSo: string; short: string; description: string }> = {
+  construction: {
+    label: 'Build or renovate',
+    labelSo: 'Dhisme ama dayactir',
+    short: 'Construction',
+    description: 'A new home, apartments, a commercial building, a renovation or a design. We match you with a vetted construction company.',
+  },
+  land: {
+    label: 'Buy land',
+    labelSo: 'Dhul iibsi',
+    short: 'Land',
+    description: 'Tell us the area, size and price you have in mind and our team looks for a plot that fits.',
+  },
+  rent: {
+    label: 'Rent a house',
+    labelSo: 'Guri kiro ah',
+    short: 'Rent',
+    description: 'Tell us the area, number of rooms and monthly rent you can pay and our team looks for a house that fits.',
+  },
+}
+
+export const REQUEST_KIND_LIST = Object.keys(REQUEST_KINDS) as RequestKind[]
+/** Kinds the MBC admin handles directly: never assigned to a company, no commission. */
+export const DIRECT_KINDS: RequestKind[] = ['land', 'rent']
+/** Query-string key used to preselect a kind: /app/inquiries/new?kind=land */
+export const KIND_PARAM = 'kind'
+
+export const LAND_USES: Record<LandUse, string> = {
+  residential: 'Residential',
+  commercial: 'Commercial',
+  agricultural: 'Farm / agricultural',
+  mixed: 'Mixed use',
+}
+export const LAND_USE_LIST = Object.keys(LAND_USES) as LandUse[]
+
+export const RENT_PROPERTY_TYPES: Record<RentPropertyType, string> = {
+  house: 'House',
+  villa: 'Villa',
+  apartment: 'Apartment',
+  room: 'Single room',
+}
+export const RENT_PROPERTY_TYPE_LIST = Object.keys(RENT_PROPERTY_TYPES) as RentPropertyType[]
+
+export const FURNISHING: Record<Furnishing, string> = {
+  furnished: 'Furnished',
+  unfurnished: 'Unfurnished',
+  any: 'Either is fine',
+}
+export const FURNISHING_LIST = Object.keys(FURNISHING) as Furnishing[]
+
+/** Limits shared with the backend validators. */
+export const ROOM_LIMITS = { min: 1, max: 20 } as const
 
 export const PROJECT_TYPES: Record<ProjectType, { label: string; labelSo: string; description: string }> = {
   villa: {
@@ -116,6 +170,8 @@ export const STATUS: Record<
 export const STATUS_LIST = Object.keys(STATUS) as InquiryStatus[]
 /** Steps shown in the progress stepper (budget_proposed shares the "assigned" step). */
 export const STATUS_FLOW: InquiryStatus[] = ['submitted', 'under_review', 'assigned', 'approved', 'in_progress', 'completed']
+/** Land and rent requests skip the company steps. */
+export const STATUS_FLOW_DIRECT: InquiryStatus[] = ['submitted', 'under_review', 'completed']
 export const OPEN_STATUSES: InquiryStatus[] = ['submitted', 'under_review', 'assigned', 'budget_proposed']
 export const ACTIVE_STATUSES: InquiryStatus[] = ['approved', 'in_progress']
 
@@ -131,6 +187,8 @@ export const PROGRESS_STAGES: Record<ProgressStage, string> = {
 export const PROGRESS_STAGE_LIST = Object.keys(PROGRESS_STAGES) as ProgressStage[]
 
 export const COMMISSION_RATE = 0.03
+/** One-off service fee (USD) a new customer pays before the account is approved. The server's REGISTRATION_FEE is the source of truth. */
+export const REGISTRATION_FEE = 75
 
 export const UPLOAD_LIMITS = {
   maxFiles: 10,
@@ -158,8 +216,28 @@ export const BUDGET_PRESETS = [
   { label: '$250k+', min: 250000, max: 600000 },
 ] as const
 
+type BudgetPreset = { label: string; min: number; max: number }
+/** Land: purchase price. Rent: USD per month. */
+export const BUDGET_PRESETS_BY_KIND: Record<RequestKind, readonly BudgetPreset[]> = {
+  construction: BUDGET_PRESETS,
+  land: [
+    { label: 'Under $10k', min: 2000, max: 10000 },
+    { label: '$10k – $25k', min: 10000, max: 25000 },
+    { label: '$25k – $50k', min: 25000, max: 50000 },
+    { label: '$50k – $100k', min: 50000, max: 100000 },
+    { label: '$100k+', min: 100000, max: 300000 },
+  ],
+  rent: [
+    { label: 'Under $200', min: 50, max: 200 },
+    { label: '$200 – $400', min: 200, max: 400 },
+    { label: '$400 – $700', min: 400, max: 700 },
+    { label: '$700 – $1,200', min: 700, max: 1200 },
+    { label: '$1,200+', min: 1200, max: 3000 },
+  ],
+}
+
 /** localStorage key for the new-inquiry wizard draft (the only thing kept in the browser). */
-export const DRAFT_KEY = 'mbc:v2:inquiry-draft'
+export const DRAFT_KEY = 'mbc:v3:inquiry-draft'
 
 export const DEMO_ACCOUNTS = {
   admin: { email: 'admin@muminbuildconnect.com', password: 'Admin@123' },

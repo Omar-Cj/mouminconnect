@@ -1,7 +1,10 @@
 from conftest import HEADERS
 
 REG = {"name": "Hodan Ali", "email": "Hodan@Example.com", "phone": "+252 63 577 2233", "city": "Hargeisa", "password": "Secret123"}
-USER_KEYS = {"id", "name", "email", "phone", "city", "role", "companyId", "createdAt"}
+USER_KEYS = {
+    "id", "name", "email", "phone", "city", "role", "companyId", "createdAt",
+    "approved", "approvedAt", "feeAmount", "feeReference", "feeSubmittedAt",
+}
 
 
 def test_register_login_me_logout(make_api, app):

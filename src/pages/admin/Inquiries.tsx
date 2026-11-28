@@ -6,20 +6,26 @@ import { StatusBadge } from '@/components/ui/Badge'
 import { Input, Select } from '@/components/ui/Field'
 import { Avatar, EmptyState, PageHeader } from '@/components/ui/Misc'
 import { PageSpinner } from '@/components/inquiry/PageSpinner'
-import { ProjectTypeIcon } from '@/components/ui/ProjectTypeIcon'
-import { ACTIVE_STATUSES, CITIES, OPEN_STATUSES, PROJECT_TYPES, PROJECT_TYPE_LIST, STATUS, STATUS_LIST } from '@/lib/constants'
-import { fmtMoney, fmtMoneyExact, fmtRange, timeAgo } from '@/lib/format'
+import { InquiryIcon } from '@/components/ui/ProjectTypeIcon'
+import { ACTIVE_STATUSES, CITIES, OPEN_STATUSES, PROJECT_TYPES, PROJECT_TYPE_LIST, REQUEST_KINDS, REQUEST_KIND_LIST, STATUS, STATUS_LIST } from '@/lib/constants'
+import { fmtMoney, fmtMoneyExact, timeAgo } from '@/lib/format'
 import { useTitle } from '@/lib/hooks'
-import type { Inquiry, InquiryStatus, ProjectType } from '@/lib/types'
+import type { Inquiry, InquiryStatus } from '@/lib/types'
+import { fmtBudget, isDirect, parseKind, typeLabel } from '@/lib/inquiry'
+import { useStore } from '@/store/store-context'
 
-/** Status filter: a single status, or a group. */
+/**
+ * Status filter: a single status, or a group. Land and rent requests only ever
+ * sit in submitted / under_review / completed / cancelled, so they fall into
+ * "open" and "needs action" while waiting on MBC, never into "active builds",
+ * and they have no commission, so never into "unpaid".
+ */
 const GROUPS: Record<string, { label: string; match: (i: Inquiry) => boolean }> = {
   open: { label: 'All open', match: (i) => OPEN_STATUSES.includes(i.status) },
   needs_action: { label: 'Needs MBC action', match: (i) => i.status === 'submitted' || i.status === 'under_review' },
-  active: { label: 'Active builds', match: (i) => ACTIVE_STATUSES.includes(i.status) },
-  unpaid: { label: 'Commission unpaid', match: (i) => i.approvedBudget != null && (!i.customerCommissionPaidAt || !i.companyCommissionPaidAt) },
+  active: { label: 'Active builds', match: (i) => !isDirect(i) && ACTIVE_STATUSES.includes(i.status) },
+  unpaid: { label: 'Commission unpaid', match: (i) => !isDirect(i) && i.approvedBudget != null && (!i.customerCommissionPaidAt || !i.companyCommissionPaidAt) },
 }
-import { useStore } from '@/store/store-context'
 
 export default function AdminInquiries() {
   useTitle('Inquiries')
@@ -27,13 +33,18 @@ export default function AdminInquiries() {
   const [params, setParams] = useSearchParams()
   const q = params.get('q') ?? ''
   const status = params.get('status') ?? ''
-  const type = params.get('type') ?? ''
+  const kind = parseKind(params.get('kind'))
+  // The project-type filter only applies to construction; ignore a stale ?type= when a direct kind is chosen.
+  const typeDisabled = kind !== null && kind !== 'construction'
+  const type = typeDisabled ? '' : (params.get('type') ?? '')
   const city = params.get('city') ?? ''
 
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params)
     if (value) next.set(key, value)
     else next.delete(key)
+    // Land and rent have no project type: drop the type filter so it cannot hide every row.
+    if (key === 'kind' && value && value !== 'construction') next.delete('type')
     setParams(next, { replace: true })
   }
 
@@ -42,6 +53,7 @@ export default function AdminInquiries() {
     return inquiries
       .map((i) => ({ inquiry: i, customer: i.customer, company: i.company }))
       .filter(({ inquiry }) => !status || (GROUPS[status] ? GROUPS[status].match(inquiry) : inquiry.status === status))
+      .filter(({ inquiry }) => !kind || inquiry.kind === kind)
       .filter(({ inquiry }) => !type || inquiry.projectType === type)
       .filter(({ inquiry }) => !city || inquiry.city === city)
       .filter(
@@ -54,15 +66,18 @@ export default function AdminInquiries() {
           company?.name.toLowerCase().includes(needle),
       )
       .sort((a, b) => b.inquiry.updatedAt.localeCompare(a.inquiry.updatedAt))
-  }, [inquiries, q, status, type, city])
+  }, [inquiries, q, status, kind, type, city])
 
-  const hasFilters = !!(q || status || type || city)
+  const hasFilters = !!(q || status || kind || type || city)
 
   if (loading && inquiries.length === 0) return <PageSpinner />
 
   return (
     <>
-      <PageHeader title="Inquiries" description={`${inquiries.length} inquiries in total. Review new submissions, map them to companies and keep each project moving.`} />
+      <PageHeader
+        title="Inquiries"
+        description={`${inquiries.length} requests in total. Review new submissions, map construction projects to companies, and answer land and rent requests directly.`}
+      />
 
       <div className="card flex flex-col gap-3 p-4 lg:flex-row lg:items-end">
         <Input label="Search" placeholder="Reference, title, customer or company…" value={q} onChange={(e) => set('q', e.target.value)} leading={<Search className="size-4" />} className="flex-1" />
@@ -83,8 +98,23 @@ export default function AdminInquiries() {
             ))}
           </optgroup>
         </Select>
-        <Select label="Type" value={type} onChange={(e) => set('type', e.target.value)} className="lg:w-48">
-          <option value="">All types</option>
+        <Select label="Kind" value={kind ?? ''} onChange={(e) => set('kind', e.target.value)} className="lg:w-44">
+          <option value="">All kinds</option>
+          {REQUEST_KIND_LIST.map((k) => (
+            <option key={k} value={k}>
+              {REQUEST_KINDS[k].label}
+            </option>
+          ))}
+        </Select>
+        <Select
+          label="Project type"
+          value={type}
+          onChange={(e) => set('type', e.target.value)}
+          disabled={typeDisabled}
+          title={typeDisabled ? 'Project types only apply to construction requests' : undefined}
+          className="lg:w-48"
+        >
+          <option value="">{typeDisabled ? 'Construction only' : 'All types'}</option>
           {PROJECT_TYPE_LIST.map((t) => (
             <option key={t} value={t}>
               {PROJECT_TYPES[t].label}
@@ -129,13 +159,13 @@ export default function AdminInquiries() {
                   <td className="px-4 py-3">
                     <Link to={`/admin/inquiries/${inquiry.id}`} className="flex items-start gap-3">
                       <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-navy-50 text-navy-700">
-                        <ProjectTypeIcon type={inquiry.projectType as ProjectType} className="size-4" />
+                        <InquiryIcon inquiry={inquiry} className="size-4" />
                       </span>
                       <span className="min-w-0">
                         <span className="block font-mono text-[11px] font-semibold text-slate-500">{inquiry.ref}</span>
                         <span className="block max-w-[18rem] truncate font-semibold text-navy-900 group-hover:text-navy-700">{inquiry.title}</span>
                         <span className="block text-xs text-slate-500">
-                          {PROJECT_TYPES[inquiry.projectType].label} · {inquiry.city}
+                          {typeLabel(inquiry)} · {inquiry.city}
                         </span>
                       </span>
                     </Link>
@@ -153,13 +183,23 @@ export default function AdminInquiries() {
                       <span className="text-slate-400">Unknown</span>
                     )}
                   </td>
-                  <td className="hidden whitespace-nowrap px-4 py-3 text-slate-700 lg:table-cell">{fmtRange(inquiry.budgetMin, inquiry.budgetMax)}</td>
+                  <td className="hidden whitespace-nowrap px-4 py-3 text-slate-700 lg:table-cell">{fmtBudget(inquiry)}</td>
                   <td className="px-4 py-3">
                     <StatusBadge status={inquiry.status as InquiryStatus} />
                   </td>
-                  <td className="hidden px-4 py-3 text-slate-700 xl:table-cell">{company?.name ?? <span className="text-slate-400">—</span>}</td>
+                  <td className="hidden px-4 py-3 text-slate-700 xl:table-cell">
+                    {isDirect(inquiry) ? (
+                      <span className="text-slate-400" title="Handled by the MBC team directly">
+                        —
+                      </span>
+                    ) : (
+                      (company?.name ?? <span className="text-slate-400">—</span>)
+                    )}
+                  </td>
                   <td className="hidden whitespace-nowrap px-4 py-3 lg:table-cell">
-                    {inquiry.approvedBudget != null ? (
+                    {isDirect(inquiry) ? (
+                      <span className="text-slate-400">—</span>
+                    ) : inquiry.approvedBudget != null ? (
                       <>
                         <span className="block font-semibold text-navy-900">{fmtMoney(inquiry.approvedBudget)}</span>
                         <span className="block text-xs text-slate-500">

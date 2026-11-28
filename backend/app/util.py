@@ -97,8 +97,15 @@ def choice(data: dict, key: str, options, required: bool = True, default=None):
     return v
 
 
-def roles(*allowed: str):
-    """Require a signed-in user with one of the given roles (401 / 403 otherwise)."""
+NOT_APPROVED = "Your account is waiting for approval. Pay the registration fee and wait for Mumin Build Connect to confirm it."
+
+
+def roles(*allowed: str, pending_ok: bool = False):
+    """Require a signed-in user with one of the given roles (401 / 403 otherwise).
+
+    A customer whose registration fee has not been confirmed yet gets 403 on
+    everything except the few endpoints marked ``pending_ok``.
+    """
 
     def deco(fn):
         @wraps(fn)
@@ -107,6 +114,8 @@ def roles(*allowed: str):
                 raise ApiError(401)
             if allowed and current_user.role not in allowed:
                 raise ApiError(403)
+            if not pending_ok and not current_user.approved:
+                raise ApiError(403, NOT_APPROVED)
             return fn(*args, **kwargs)
 
         return wrapper

@@ -55,6 +55,18 @@ def user_json(u: User) -> dict:
         "role": u.role,
         "companyId": u.company_id if u.role == "company" else None,
         "createdAt": iso(u.created_at),
+        **approval_json(u),
+    }
+
+
+def approval_json(u: User) -> dict:
+    """Registration fee and approval state (customers; always approved for other roles)."""
+    return {
+        "approved": u.approved,
+        "approvedAt": iso(u.approved_at) if u.role == "customer" else None,
+        "feeAmount": float(u.fee_amount) if u.fee_amount is not None else None,
+        "feeReference": u.fee_reference,
+        "feeSubmittedAt": iso(u.fee_submitted_at),
     }
 
 
@@ -223,6 +235,7 @@ def inquiry_json(inq: Inquiry, viewer: User) -> dict:
     return {
         "id": inq.id,
         "ref": inq.ref,
+        "kind": inq.kind or "construction",
         "title": inq.title,
         "projectType": inq.project_type,
         "description": inq.description,
@@ -232,6 +245,11 @@ def inquiry_json(inq: Inquiry, viewer: User) -> dict:
         "floors": inq.floors,
         "hasLand": bool(inq.has_land),
         "hasDesign": bool(inq.has_design),
+        "landUse": inq.land_use,
+        "propertyType": inq.property_type,
+        "bedrooms": inq.bedrooms,
+        "bathrooms": inq.bathrooms,
+        "furnishing": inq.furnishing,
         "budgetMin": money(inq.budget_min),
         "budgetMax": money(inq.budget_max),
         "timeline": inq.timeline,

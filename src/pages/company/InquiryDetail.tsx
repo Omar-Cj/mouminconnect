@@ -13,7 +13,8 @@ import { PageSpinner } from '@/components/inquiry/PageSpinner'
 import { ProgressComposer } from '@/components/inquiry/ProgressComposer'
 import { ProgressFeed } from '@/components/inquiry/ProgressFeed'
 import { ProjectDetails } from '@/components/inquiry/ProjectDetails'
-import { COMMISSION_RATE, PROJECT_TYPES, STATUS } from '@/lib/constants'
+import { COMMISSION_RATE, STATUS } from '@/lib/constants'
+import { typeLabel } from '@/lib/inquiry'
 import { cx, fmtDate, fmtMoney, fmtMoneyExact, fmtRange } from '@/lib/format'
 import { useTitle } from '@/lib/hooks'
 import type { Inquiry } from '@/lib/types'
@@ -240,7 +241,7 @@ export default function CompanyInquiryDetail() {
         </div>
         <h1 className="mt-1 font-display text-2xl font-extrabold text-navy-900 sm:text-3xl">{inquiry.title}</h1>
         <p className="mt-1 text-sm text-slate-500">
-          {PROJECT_TYPES[inquiry.projectType].label} · Received {fmtDate(inquiry.createdAt)}
+          {typeLabel(inquiry)} · Received {fmtDate(inquiry.createdAt)}
         </p>
       </div>
 

@@ -20,6 +20,13 @@ def test_seed_and_demo_logins_without_leaks(app, make_api):
         "submitted", "under_review", "assigned", "budget_proposed", "approved", "in_progress", "completed", "cancelled"
     }
     assert any(i["progress"] for i in all_inq)
+    assert {i["kind"] for i in all_inq} == {"construction", "land", "rent"}
+    direct = [i for i in all_inq if i["kind"] != "construction"]
+    assert {i["status"] for i in direct} >= {"submitted", "under_review", "completed", "cancelled"}
+    assert all(i["companyId"] is None and i["assignments"] == [] and i["approvedBudget"] is None for i in direct)
+    assert all(i["projectType"] is None for i in direct)
+    by_kind = {k["kind"]: k["count"] for k in admin.get("/stats").get_json()["byKind"]}
+    assert by_kind["land"] >= 2 and by_kind["rent"] >= 2
     assert sum(1 for m in admin.get("/stats").get_json()["monthly"] if m["inquiries"]) >= 7
 
     for email in ("amina@example.com", "yusuf@example.com", "hodan@example.com", "faisal@example.com", "sahra@example.com"):

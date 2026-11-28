@@ -5,7 +5,7 @@ const COMMITMENTS = [
   'Transparency in our role and in any service fees.',
   'No false promises regarding price, quality or construction time.',
   'We only work with builders whose references and past projects we have checked.',
-  'One clear service fee: 3% of the agreed budget, shown before any work starts.',
+  'For construction, one clear service fee: 3% of the agreed budget, shown before any work starts. Land and rent requests have no commission for now. Registration has a one-off $75 service fee.',
 ]
 
 export function Commitment() {
@@ -34,7 +34,7 @@ export function Commitment() {
           <div className="mt-8 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4">
             <ShieldAlert className="mt-0.5 size-5 shrink-0 text-amber-600" />
             <p className="text-sm text-amber-900">
-              <strong>Important:</strong> Mumin Build Connect is not a contractor or engineer. The technical responsibility and implementation of the project lie with the construction company carrying out the work.
+              <strong>Important:</strong> Mumin Build Connect is not a contractor or engineer. The technical responsibility and implementation of a construction project lie with the construction company carrying out the work.
             </p>
           </div>
         </div>

@@ -1,11 +1,12 @@
 import { Link } from 'react-router'
-import { AlertTriangle, ArrowRight, Banknote, ClipboardList, Clock3, HandCoins, Inbox, Wallet } from 'lucide-react'
+import { AlertTriangle, ArrowRight, BadgeCheck, Banknote, ClipboardList, Clock3, HandCoins, Inbox, Wallet } from 'lucide-react'
 import {
   ChartCard,
   ChartSkeleton,
   CommissionBarChart,
   DashboardHeader,
   ErrorPanel,
+  KindDonut,
   KpiCard,
   ListCard,
   ListEmpty,
@@ -19,7 +20,8 @@ import {
 } from '@/components/dashboard'
 import { StatusBadge } from '@/components/ui/Badge'
 import { ButtonLink } from '@/components/ui/Button'
-import { PROJECT_TYPES } from '@/lib/constants'
+import { InquiryIcon } from '@/components/ui/ProjectTypeIcon'
+import { isDirect, typeLabel } from '@/lib/inquiry'
 import { fmtMoney, timeAgo } from '@/lib/format'
 import { useTitle } from '@/lib/hooks'
 import type { AdminStats, Inquiry } from '@/lib/types'
@@ -38,6 +40,12 @@ function enteredAt(i: Inquiry): number {
 
 function attention(i: Inquiry, now: number): string | null {
   const age = now - enteredAt(i)
+  // Land and rent are handled by the MBC team directly: no company, budget or progress rules.
+  if (isDirect(i)) {
+    if (i.status === 'submitted') return age > DAY ? 'Waiting for review for more than a day' : null
+    if (i.status === 'under_review') return age > 3 * DAY ? 'Under review for more than 3 days: reply to the customer' : null
+    return null
+  }
   switch (i.status) {
     case 'submitted':
       return age > DAY ? 'Waiting for review for more than a day' : null
@@ -97,7 +105,7 @@ export default function AdminDashboard() {
 
       {error && <ErrorPanel className="mb-6" message={error} onRetry={reload} retrying={refreshing} />}
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <KpiCard
           loading={busy}
           label="Total inquiries"
@@ -142,7 +150,18 @@ export default function AdminDashboard() {
           icon={<Wallet />}
           tone="slate"
           hint={t && t.commissionEarned > 0 ? `${Math.round((t.commissionOutstanding / t.commissionEarned) * 100)}% of earned still to collect` : 'Nothing to collect yet'}
-          className="sm:col-span-2 lg:col-span-1"
+        />
+        <KpiCard
+          loading={busy}
+          label="Registration fees"
+          value={fmtCompactMoney(t?.registrationFees ?? 0)}
+          icon={<BadgeCheck />}
+          tone={t && t.registrationFeesToConfirm > 0 ? 'amber' : 'green'}
+          hint={
+            t
+              ? `${t.registrationFeesPaid} paid · ${t.registrationFeesToConfirm} to confirm · ${t.registrationFeesUnpaid} not paid yet`
+              : undefined
+          }
         />
       </div>
 
@@ -179,8 +198,17 @@ export default function AdminDashboard() {
           {busy || !s ? <ChartSkeleton height={260} /> : <PipelineFunnel byStatus={s.byStatus} hrefFor={(st) => `/admin/inquiries?status=${st}`} />}
         </ChartCard>
 
-        <ChartCard className="xl:col-span-5" title="Project types" description="What customers want to build.">
-          {busy || !s ? <ChartSkeleton height={220} /> : <ProjectTypeDonut data={s.byProjectType} />}
+        <ChartCard
+          className="xl:col-span-5"
+          title="Request kinds"
+          description="Construction, land and rent requests."
+          action={
+            <Link to="/admin/inquiries" className="inline-flex items-center gap-1 text-sm font-semibold text-navy-800 hover:text-gold-600">
+              All <ArrowRight className="size-4" />
+            </Link>
+          }
+        >
+          {busy || !s ? <ChartSkeleton height={220} /> : <KindDonut data={s.byKind} />}
         </ChartCard>
 
         <div className="space-y-6 xl:col-span-7">
@@ -231,10 +259,13 @@ export default function AdminDashboard() {
                 {recent.map((i) => (
                   <li key={i.id}>
                     <Link to={`/admin/inquiries/${i.id}`} className="flex items-center gap-4 px-5 py-3.5 transition hover:bg-navy-50/40">
+                      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-navy-50 text-navy-700" aria-hidden>
+                        <InquiryIcon inquiry={i} className="size-4" />
+                      </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-semibold text-navy-900">{i.title}</span>
                         <span className="block truncate text-xs text-slate-500">
-                          {i.customer?.name ?? 'Unknown customer'} · {PROJECT_TYPES[i.projectType]?.label ?? i.projectType} · {i.city}
+                          {i.customer?.name ?? 'Unknown customer'} · {typeLabel(i)} · {i.city}
                           {i.approvedBudget ? ` · ${fmtMoney(i.approvedBudget)}` : ''}
                         </span>
                       </span>
@@ -248,28 +279,34 @@ export default function AdminDashboard() {
           </ListCard>
         </div>
 
-        <ListCard className="xl:col-span-5 xl:self-start" title="Latest activity">
-          {storeLoading ? (
-            <ListSkeleton rows={6} />
-          ) : feed.length === 0 ? (
-            <ListEmpty title="No activity yet" />
-          ) : (
-            <ul className="divide-y divide-slate-100">
-              {feed.map(({ a, i }) => (
-                <li key={a.id} className="px-5 py-3">
-                  <p className="text-sm text-slate-800">{a.text}</p>
-                  {a.detail && <p className="mt-0.5 text-xs text-slate-600">{a.detail}</p>}
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    <Link to={`/admin/inquiries/${i.id}`} className="font-mono font-semibold text-navy-700 hover:underline">
-                      {i.ref}
-                    </Link>{' '}
-                    · {a.byName} · {timeAgo(a.at)}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </ListCard>
+        <div className="space-y-6 xl:col-span-5 xl:self-start">
+          <ChartCard title="Project types" description="Construction requests only: what customers want to build.">
+            {busy || !s ? <ChartSkeleton height={220} /> : <ProjectTypeDonut data={s.byProjectType} />}
+          </ChartCard>
+
+          <ListCard title="Latest activity">
+            {storeLoading ? (
+              <ListSkeleton rows={6} />
+            ) : feed.length === 0 ? (
+              <ListEmpty title="No activity yet" />
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {feed.map(({ a, i }) => (
+                  <li key={a.id} className="px-5 py-3">
+                    <p className="text-sm text-slate-800">{a.text}</p>
+                    {a.detail && <p className="mt-0.5 text-xs text-slate-600">{a.detail}</p>}
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      <Link to={`/admin/inquiries/${i.id}`} className="font-mono font-semibold text-navy-700 hover:underline">
+                        {i.ref}
+                      </Link>{' '}
+                      · {a.byName} · {timeAgo(a.at)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </ListCard>
+        </div>
       </div>
     </>
   )

@@ -14,9 +14,9 @@ export function Services({ showHeader = true }: { showHeader?: boolean }) {
       {showHeader && (
         <div className="max-w-2xl">
           <p className="eyebrow">Adeegyada aan bixino</p>
-          <h2 className="section-title">What we do for you</h2>
+          <h2 className="section-title">What we do for your build</h2>
           <p className="section-lead">
-            A matching and brokerage service that removes the guesswork from finding the right builder. You stay in control; we handle the legwork.
+            For construction projects, a matching and brokerage service that removes the guesswork from finding the right builder. You stay in control; we handle the legwork.
           </p>
         </div>
       )}

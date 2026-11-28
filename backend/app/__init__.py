@@ -70,6 +70,7 @@ def create_app(config: dict | None = None) -> Flask:
         SQLALCHEMY_TRACK_MODIFICATIONS=False,
         CUSTOMER_COMMISSION_RATE=os.environ.get("CUSTOMER_COMMISSION_RATE", "0.03"),
         COMPANY_COMMISSION_RATE=os.environ.get("COMPANY_COMMISSION_RATE", "0.03"),
+        REGISTRATION_FEE=os.environ.get("REGISTRATION_FEE", "75"),
         MAX_CONTENT_LENGTH=200 * 1024 * 1024,
         MAX_FORM_MEMORY_SIZE=1024 * 1024,
         SESSION_COOKIE_HTTPONLY=True,

@@ -9,7 +9,7 @@ export function ProjectTypes({ showHeader = true }: { showHeader?: boolean }) {
       {showHeader && (
         <div className="max-w-2xl">
           <p className="eyebrow">Noocyada mashruucyada</p>
-          <h2 className="section-title">Projects we connect</h2>
+          <h2 className="section-title">Construction projects we connect</h2>
           <p className="section-lead">From a single-family villa to a commercial block, we work with vetted builders for every type of build.</p>
         </div>
       )}
@@ -17,7 +17,7 @@ export function ProjectTypes({ showHeader = true }: { showHeader?: boolean }) {
         {PROJECT_TYPE_LIST.map((t) => (
           <Link
             key={t}
-            to="/register"
+            to="/register?kind=construction"
             className="card group flex flex-col p-5 transition hover:-translate-y-0.5 hover:border-gold-300 hover:shadow-lift"
           >
             <span className="flex size-12 items-center justify-center rounded-xl bg-gold-100 text-gold-700 transition group-hover:bg-gold-500 group-hover:text-navy-950">

@@ -141,6 +141,52 @@ NEW_INQUIRY = {
     "preferredStart": "2026-12-01",
 }
 
+# Land purchase. Carries stale construction/rent values (as a frontend draft can) to prove they are dropped.
+NEW_LAND = {
+    "kind": "land",
+    "title": "Residential plot near the airport road",
+    "landUse": "residential",
+    "description": "About 20m x 25m with a clean title deed.",
+    "city": "Hargeisa",
+    "district": "Airport road",
+    "plotSize": 500,
+    "budgetMin": 15000,
+    "budgetMax": 25000,
+    "timeline": "3_6_months",
+    "preferredStart": None,
+    "projectType": "villa",
+    "floors": 2,
+    "hasLand": True,
+    "hasDesign": True,
+    "propertyType": "house",
+    "bedrooms": 3,
+    "bathrooms": 2,
+    "furnishing": "furnished",
+}
+
+# House to rent (budget is USD per month). Also carries stale values.
+NEW_RENT = {
+    "kind": "rent",
+    "title": "Three-bedroom house to rent",
+    "propertyType": "house",
+    "bedrooms": 3,
+    "bathrooms": 2,
+    "furnishing": "unfurnished",
+    "description": "Family of five, close to schools.",
+    "city": "Hargeisa",
+    "district": "Jigjiga Yar",
+    "budgetMin": 400,
+    "budgetMax": 650,
+    "timeline": "asap",
+    "preferredStart": "2026-12-15",
+    "projectType": "apartment",
+    "plotSize": 300,
+    "floors": 1,
+    "hasLand": True,
+    "hasDesign": True,
+    "landUse": "commercial",
+}
+
 
 @pytest.fixture
 def actors(world, make_api):
@@ -160,8 +206,8 @@ def flow(actors):
     class Flow:
         a = actors
 
-        def create(self, who="amina", **over):
-            r = self.a[who].post("/inquiries", {**NEW_INQUIRY, **over})
+        def create(self, who="amina", base=None, **over):
+            r = self.a[who].post("/inquiries", {**(NEW_INQUIRY if base is None else base), **over})
             assert r.status_code == 201, r.get_json()
             return r.get_json()["inquiry"]["id"]
 

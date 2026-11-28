@@ -14,7 +14,7 @@ export default function About() {
       <PageIntro
         eyebrow="Ku saabsan ganacsiga"
         title="Connecting your construction dreams to reality"
-        lead="Mumin Build Connect is a business matching and brokerage service that matches people who want to build homes or other structures with a vetted construction company."
+        lead="Mumin Build Connect is a business matching and brokerage service that matches people who want to build homes or other structures with a vetted construction company. Our team also helps clients find land to buy or a house to rent."
       />
       <section className="container-x grid items-center gap-12 py-20 lg:grid-cols-12">
         <div className="lg:col-span-5">
@@ -29,7 +29,7 @@ export default function About() {
             {
               icon: Compass,
               title: 'About our business',
-              text: 'We simplify the process of building by choosing the right builder, agreeing the budget and following up on progress, so that our clients always know where their project stands. We work with clients across Somaliland from our base in Hargeisa.',
+              text: 'We simplify the process of building by choosing the right builder, agreeing the budget and following up on progress, so that our clients always know where their project stands. Clients looking for land to buy or a house to rent can ask us too: our team looks for options and replies directly. We work with clients across Somaliland from our base in Hargeisa.',
             },
             {
               icon: Target,
@@ -39,7 +39,7 @@ export default function About() {
             {
               icon: HeartHandshake,
               title: 'Our role',
-              text: 'We are the trusted intermediary in the middle and your single point of contact. We never build ourselves: we choose a vetted builder, manage the relationship and keep you informed. Our service fee is a clear 3% of the agreed budget.',
+              text: 'We are the trusted intermediary in the middle and your single point of contact. We never build ourselves: we choose a vetted builder, manage the relationship and keep you informed. On construction projects our service fee is a clear 3% of the agreed budget. Land and rent requests have no commission for now. Registering has a one-off $75 service fee.',
             },
           ].map((b) => (
             <div key={b.title} className="flex gap-5">

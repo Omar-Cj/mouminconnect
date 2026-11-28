@@ -11,7 +11,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from flask import current_app
 
 from . import ApiError, db
-from .models import Activity, Assignment, Company, Inquiry, Message, Note, ProgressUpdate, User, utcnow
+from .models import DIRECT_KINDS, Activity, Assignment, Company, Inquiry, Message, Note, ProgressUpdate, User, utcnow
 
 CENT = Decimal("0.01")
 
@@ -31,6 +31,18 @@ TRANSITIONS: dict[str, tuple[tuple[str, ...], str | None]] = {
     "reopen": (("completed", "cancelled"), "under_review"),
 }
 
+# Land and rent requests are handled by the MBC admin alone: no company, no budget
+# agreement, no progress updates, no commission. Any action missing here is refused.
+DIRECT_TRANSITIONS: dict[str, tuple[tuple[str, ...], str | None]] = {
+    "review": (("submitted",), "under_review"),
+    "complete": (("under_review",), "completed"),
+    "cancel": (("submitted", "under_review"), "cancelled"),
+    "customer_cancel": (("submitted", "under_review"), "cancelled"),
+    "reopen": (("completed", "cancelled"), "under_review"),
+}
+
+NOT_FOR_DIRECT = "This is not available for land and rental requests."
+
 STATUS_LABELS = {
     "submitted": "Submitted",
     "under_review": "Under review",
@@ -43,14 +55,28 @@ STATUS_LABELS = {
 }
 
 
-def can(status: str, action: str) -> bool:
-    allowed, _ = TRANSITIONS[action]
+def is_direct(inq: Inquiry) -> bool:
+    return inq.kind in DIRECT_KINDS
+
+
+def transitions_for(kind: str | None) -> dict[str, tuple[tuple[str, ...], str | None]]:
+    return DIRECT_TRANSITIONS if kind in DIRECT_KINDS else TRANSITIONS
+
+
+def can(status: str, action: str, kind: str = "construction") -> bool:
+    table = transitions_for(kind)
+    if action not in table:
+        return False
+    allowed, _ = table[action]
     return status in allowed
 
 
 def ensure(inq: Inquiry, action: str) -> str | None:
-    """Raise 409 unless `action` is allowed from the inquiry's status. Returns the target status."""
-    allowed, target = TRANSITIONS[action]
+    """Raise 409 unless `action` is allowed for the inquiry's kind and status. Returns the target status."""
+    table = transitions_for(inq.kind)
+    if action not in table:
+        raise ApiError(409, NOT_FOR_DIRECT)
+    allowed, target = table[action]
     if inq.status not in allowed:
         raise ApiError(409, f"This is not possible while the inquiry is {STATUS_LABELS.get(inq.status, inq.status).lower()}.")
     return target
@@ -128,6 +154,8 @@ def touch(inq: Inquiry, at: datetime | None = None) -> None:
 def add_message(inq: Inquiry, actor: User, text: str, channel: str, at: datetime | None = None) -> Message:
     company_id = None
     if channel == "company":
+        if is_direct(inq):
+            raise ApiError(409, NOT_FOR_DIRECT)
         company_id = actor.company_id if actor.role == "company" else inq.company_id
         if company_id is None:
             raise ApiError(409, "No company is assigned to this inquiry.")
@@ -179,6 +207,11 @@ def _approve(inq: Inquiry, amount: Decimal, at: datetime) -> None:
     inq.status = "approved"
 
 
+def _noun(inq: Inquiry) -> str:
+    """Customer-visible name for the record: land/rent are "requests", not construction inquiries."""
+    return "Request" if is_direct(inq) else "Inquiry"
+
+
 # ---------------------------------------------------------------------------
 def next_ref() -> tuple[int, str]:
     current = db.session.query(db.func.max(Inquiry.seq)).scalar()
@@ -188,17 +221,18 @@ def next_ref() -> tuple[int, str]:
 
 def create_inquiry(customer: User, data: dict, at: datetime | None = None) -> Inquiry:
     at = at or utcnow()
+    data = {"kind": "construction", **data}
     seq, ref = next_ref()
     inq = Inquiry(seq=seq, ref=ref, customer_id=customer.id, status="submitted", created_at=at, updated_at=at, **data)
     inq.excluded_company_ids = []
     db.session.add(inq)
-    log(inq, "created", "Inquiry submitted", customer, at, detail=f"Submitted by {customer.name}")
+    log(inq, "created", f"{_noun(inq)} submitted", customer, at, detail=f"Submitted by {customer.name}")
     return inq
 
 
 def review(inq: Inquiry, actor: User, at: datetime | None = None) -> None:
     inq.status = ensure(inq, "review")
-    log(inq, "status", "Inquiry is under review", actor, at)
+    log(inq, "status", f"{_noun(inq)} is under review", actor, at)
     touch(inq, at)
 
 
@@ -387,7 +421,7 @@ def cancel(inq: Inquiry, actor: User, reason: str | None = None, at: datetime | 
     log(
         inq,
         "cancelled",
-        f"Inquiry cancelled by {who}",
+        f"{_noun(inq)} cancelled by {who}",
         actor,
         at,
         detail=f"Reason: {reason}" if reason else None,
@@ -398,7 +432,7 @@ def cancel(inq: Inquiry, actor: User, reason: str | None = None, at: datetime | 
 def complete(inq: Inquiry, actor: User, note: str | None = None, at: datetime | None = None) -> None:
     inq.status = ensure(inq, "complete")
     note = (note or "").strip() or None
-    log(inq, "status", "Project completed", actor, at, detail=note)
+    log(inq, "status", "Request completed" if is_direct(inq) else "Project completed", actor, at, detail=note)
     touch(inq, at)
 
 
@@ -414,7 +448,7 @@ def reopen(inq: Inquiry, actor: User, note: str | None = None, at: datetime | No
         inq.company = None
         inq.proposed_budget = None
         inq.proposed_reason = None
-    log(inq, "status", "Inquiry reopened for review", actor, at, detail=note)
+    log(inq, "status", f"{_noun(inq)} reopened for review", actor, at, detail=note)
     touch(inq, at)
 
 
@@ -422,6 +456,8 @@ def set_commission_paid(inq: Inquiry, actor: User, side: str, paid: bool, at: da
     at = at or utcnow()
     if side not in ("customer", "company"):
         raise ApiError(400, "side must be customer or company.")
+    if is_direct(inq):
+        raise ApiError(409, NOT_FOR_DIRECT)
     if inq.approved_budget is None:
         raise ApiError(409, "There is no commission until the budget is approved.")
     if side == "customer":

@@ -2,9 +2,12 @@ import { Link } from 'react-router'
 import { Mail, MapPin, Phone } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
 import { SocialLinks, SocialIcon } from '@/components/brand/SocialIcons'
-import { BRAND, PROJECT_TYPES, PROJECT_TYPE_LIST, WHATSAPP_URL } from '@/lib/constants'
+import { requestHref } from '@/components/sections/requestHref'
+import { BRAND, DIRECT_KINDS, PROJECT_TYPES, PROJECT_TYPE_LIST, REQUEST_KINDS, WHATSAPP_URL } from '@/lib/constants'
+import { useAuth } from '@/store/store-context'
 
 export function Footer() {
+  const { user } = useAuth()
   return (
     <footer className="relative mt-24 overflow-hidden bg-navy-900 text-slate-300">
       <div className="blueprint-dark absolute inset-0 opacity-70" aria-hidden />
@@ -14,7 +17,7 @@ export function Footer() {
           <div className="lg:col-span-5">
             <Logo variant="full" tone="dark" />
             <p className="mt-5 max-w-sm text-sm leading-relaxed text-slate-300">
-              The trusted intermediary between people who want to build and vetted construction companies in Somaliland. Transparent, organised and on your side until the keys are handed over.
+              The trusted intermediary between people who want to build and vetted construction companies in Somaliland, with a team that can also help you find land to buy or a house to rent. Transparent, organised and on your side until the keys are handed over.
             </p>
             <p className="mt-4 font-display text-sm font-bold italic text-gold-400">
               “{BRAND.motto}” <span className="font-sans font-normal not-italic text-slate-400">— {BRAND.mottoEn}</span>
@@ -41,12 +44,19 @@ export function Footer() {
           </div>
 
           <div className="lg:col-span-2">
-            <h4 className="font-display text-sm font-bold uppercase tracking-wider text-white">Projects</h4>
+            <h4 className="font-display text-sm font-bold uppercase tracking-wider text-white">We help with</h4>
             <ul className="mt-4 space-y-2.5 text-sm">
               {PROJECT_TYPE_LIST.map((t) => (
                 <li key={t}>
                   <Link to="/services" className="transition hover:text-gold-400">
                     {PROJECT_TYPES[t].label}
+                  </Link>
+                </li>
+              ))}
+              {DIRECT_KINDS.map((k) => (
+                <li key={k}>
+                  <Link to={requestHref(k, user?.role)} className="transition hover:text-gold-400">
+                    {REQUEST_KINDS[k].label}
                   </Link>
                 </li>
               ))}
@@ -95,7 +105,7 @@ export function Footer() {
         <div className="flex flex-col gap-3 border-t border-white/10 py-6 text-xs text-slate-400 sm:flex-row sm:items-center sm:justify-between">
           <p>© {new Date().getFullYear()} {BRAND.name}. All rights reserved.</p>
           <p className="max-w-xl">
-            {BRAND.name} is an intermediary, not a contractor or engineer. Technical responsibility for every project lies with the construction company carrying out the work.
+            {BRAND.name} is an intermediary, not a contractor or engineer. Technical responsibility for every construction project lies with the construction company carrying out the work.
           </p>
         </div>
       </div>

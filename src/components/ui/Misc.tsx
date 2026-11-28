@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
 import { Check, XCircle } from 'lucide-react'
-import type { InquiryStatus } from '@/lib/types'
-import { STATUS, STATUS_FLOW } from '@/lib/constants'
+import type { InquiryStatus, RequestKind } from '@/lib/types'
+import { STATUS } from '@/lib/constants'
+import { statusFlow } from '@/lib/inquiry'
 import { avatarColor, cx, initials } from '@/lib/format'
 
 export function Avatar({ name, size = 'md', className }: { name: string; size?: 'sm' | 'md' | 'lg' | 'xl'; className?: string }) {
@@ -73,13 +74,28 @@ export function PageHeader({ eyebrow, title, description, actions }: { eyebrow?:
   )
 }
 
+/** Static class names so Tailwind can see them. */
+const STEPPER_COLS: Record<number, string> = { 3: 'grid-cols-3', 6: 'grid-cols-6' }
+
 const STEPPER_LABELS: Partial<Record<InquiryStatus, string>> = { assigned: 'Builder reviewing', approved: 'Budget agreed' }
 
 /**
  * Submitted → Under review → Builder reviewing → Budget agreed → In progress → Completed.
  * `budget_proposed` sits on the "Builder reviewing" step and is highlighted as needing the customer.
+ * Land and rent requests (pass `kind`) show Submitted → Under review → Completed.
  */
-export function StatusStepper({ status, compact = false, offerLabel = 'Budget offer: your answer needed' }: { status: InquiryStatus; compact?: boolean; offerLabel?: string }) {
+export function StatusStepper({
+  status,
+  kind = 'construction',
+  compact = false,
+  offerLabel = 'Budget offer: your answer needed',
+}: {
+  status: InquiryStatus
+  kind?: RequestKind
+  compact?: boolean
+  offerLabel?: string
+}) {
+  const flow = statusFlow(kind)
   if (status === 'cancelled') {
     return (
       <div className="flex items-center gap-2 rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700 ring-1 ring-inset ring-red-200">
@@ -87,11 +103,11 @@ export function StatusStepper({ status, compact = false, offerLabel = 'Budget of
       </div>
     )
   }
-  const current = status === 'completed' ? STATUS_FLOW.length : STATUS_FLOW.indexOf(status === 'budget_proposed' ? 'assigned' : status)
+  const current = status === 'completed' ? flow.length : flow.indexOf(status === 'budget_proposed' ? 'assigned' : status)
   const needsAction = status === 'budget_proposed'
   return (
-    <ol className={cx('grid gap-2', compact ? 'grid-cols-6' : 'grid-cols-6 sm:gap-3')} aria-label="Progress">
-      {STATUS_FLOW.map((s, idx) => {
+    <ol className={cx('grid gap-2', STEPPER_COLS[flow.length] ?? 'grid-cols-6', !compact && 'sm:gap-3')} aria-label="Progress">
+      {flow.map((s, idx) => {
         const done = idx < current
         const active = idx === current
         const attention = active && needsAction

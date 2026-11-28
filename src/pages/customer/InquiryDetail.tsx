@@ -13,7 +13,9 @@ import { Modal } from '@/components/ui/Modal'
 import { PageSpinner } from '@/components/inquiry/PageSpinner'
 import { ProgressFeed } from '@/components/inquiry/ProgressFeed'
 import { ProjectDetails } from '@/components/inquiry/ProjectDetails'
-import { COMMISSION_RATE, PROJECT_TYPES, STATUS, WHATSAPP_URL } from '@/lib/constants'
+import { KindIcon } from '@/components/ui/ProjectTypeIcon'
+import { COMMISSION_RATE, WHATSAPP_URL } from '@/lib/constants'
+import { isDirect, statusHint, typeLabel } from '@/lib/inquiry'
 import { fmtDate, fmtMoney, fmtMoneyExact, fmtRange } from '@/lib/format'
 import { useTitle } from '@/lib/hooks'
 import type { Inquiry, InquiryStatus } from '@/lib/types'
@@ -30,6 +32,39 @@ const TEAM_TEXT: Record<InquiryStatus, string> = {
   in_progress: 'Your construction team is building your project and posting progress updates on this page.',
   completed: 'Your construction team has completed this project.',
   cancelled: 'This inquiry was cancelled, so no construction team is working on it.',
+}
+
+const DIRECT_TEXT: Partial<Record<InquiryStatus, (what: string) => string>> = {
+  submitted: () => 'We have received your request. The MBC team handles it personally: no company is involved and there is no service fee.',
+  under_review: (what) => `Our team is looking for ${what} that fits your request and will reply with options in the messages on this page.`,
+  completed: () => 'This request is completed. If you need anything else, send us a message or start a new request.',
+  cancelled: () => 'This request was cancelled, so our team is no longer working on it.',
+}
+
+/** Land and rent: no company, no budget agreement, no progress. MBC replies in the messages. */
+function DirectHandlingCard({ inquiry }: { inquiry: Inquiry }) {
+  const what = inquiry.kind === 'land' ? 'land' : 'a house'
+  const text = DIRECT_TEXT[inquiry.status]?.(what) ?? `The MBC team is handling your request directly and will reply in the messages on this page.`
+  return (
+    <Card>
+      <CardHeader title="Handled by the MBC team" />
+      <CardBody>
+        <div className="flex items-start gap-4">
+          <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-navy-800 text-gold-400">
+            <KindIcon kind={inquiry.kind} className="size-6" aria-hidden />
+          </span>
+          <p className="min-w-0 text-sm text-slate-700">{text}</p>
+        </div>
+        <p className="mt-4 flex items-start gap-2 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
+          <ShieldCheck className="mt-0.5 size-4 shrink-0 text-navy-600" />
+          Our replies and any options we find appear in the messages on this page. You can also WhatsApp us with any question about your request.
+        </p>
+        <ButtonAnchor href={WHATSAPP_URL} target="_blank" rel="noreferrer" variant="outline" size="sm" className="mt-3 w-full">
+          <SocialIcon name="whatsapp" className="size-4 text-emerald-600" /> WhatsApp the MBC team
+        </ButtonAnchor>
+      </CardBody>
+    </Card>
+  )
 }
 
 function BudgetOfferCard({ inquiry }: { inquiry: Inquiry }) {
@@ -164,9 +199,12 @@ export default function CustomerInquiryDetail() {
   const s = inquiry.status
   const canCancel = s === 'submitted' || s === 'under_review'
   const paid = !!inquiry.customerCommissionPaidAt
+  const direct = isDirect(inquiry)
+  const noun = direct ? 'request' : 'inquiry'
+  const Noun = direct ? 'Request' : 'Inquiry'
 
   const doCancel = async () => {
-    const res = await run('cancel', () => cancelInquiry(inquiry.id, reason), `Inquiry ${inquiry.ref} cancelled`)
+    const res = await run('cancel', () => cancelInquiry(inquiry.id, reason), `${Noun} ${inquiry.ref} cancelled`)
     if (res) setCancelOpen(false)
   }
 
@@ -184,29 +222,29 @@ export default function CustomerInquiryDetail() {
           </div>
           <h1 className="mt-1 font-display text-2xl font-extrabold text-navy-900 sm:text-3xl">{inquiry.title}</h1>
           <p className="mt-1 text-sm text-slate-500">
-            {PROJECT_TYPES[inquiry.projectType].label} · Submitted {fmtDate(inquiry.createdAt)}
+            {typeLabel(inquiry)} · Submitted {fmtDate(inquiry.createdAt)}
           </p>
         </div>
         {canCancel && (
           <Button variant="outline" onClick={() => setCancelOpen(true)}>
-            <XCircle className="size-4" /> Cancel inquiry
+            <XCircle className="size-4" /> Cancel {noun}
           </Button>
         )}
       </div>
 
       <div className="card mt-6 p-5">
-        <StatusStepper status={s} />
+        <StatusStepper status={s} kind={inquiry.kind} />
         <div className="mt-5 flex items-start gap-3 rounded-xl bg-navy-50 p-3.5 text-sm text-navy-900">
           <Info className="mt-0.5 size-4 shrink-0 text-navy-600" />
-          <p>{STATUS[s].customerHint}</p>
+          <p>{statusHint(inquiry, 'customer')}</p>
         </div>
       </div>
 
-      {s === 'budget_proposed' && inquiry.proposedBudget != null && <BudgetOfferCard inquiry={inquiry} />}
+      {!direct && s === 'budget_proposed' && inquiry.proposedBudget != null && <BudgetOfferCard inquiry={inquiry} />}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-12">
         <div className="min-w-0 space-y-6 lg:col-span-7">
-          {(inquiry.progress.length > 0 || s === 'approved' || s === 'in_progress' || s === 'completed') && (
+          {!direct && (inquiry.progress.length > 0 || s === 'approved' || s === 'in_progress' || s === 'completed') && (
             <Card>
               <CardHeader title="Progress" description="Updates, photos and videos from your construction team." action={<Hammer className="size-5 text-gold-600" />} />
               <CardBody>
@@ -215,7 +253,7 @@ export default function CustomerInquiryDetail() {
             </Card>
           )}
 
-          <ProjectDetails inquiry={inquiry} budgetLabel="Your budget range" />
+          <ProjectDetails inquiry={inquiry} budgetLabel={direct ? undefined : 'Your budget range'} />
 
           <Card>
             <CardHeader title="Messages" description="Conversation with the Mumin Build Connect team." />
@@ -226,7 +264,9 @@ export default function CustomerInquiryDetail() {
         </div>
 
         <div className="min-w-0 space-y-6 lg:col-span-5">
-          {inquiry.approvedBudget != null && (
+          {direct && <DirectHandlingCard inquiry={inquiry} />}
+
+          {!direct && inquiry.approvedBudget != null && (
             <Card className="overflow-hidden">
               <div className="h-2 bg-gradient-to-r from-gold-400 to-gold-600" />
               <CardHeader title="Approved budget" description={inquiry.approvedAt ? `Agreed on ${fmtDate(inquiry.approvedAt)}` : undefined} action={<Wallet className="size-5 text-gold-600" />} />
@@ -254,31 +294,33 @@ export default function CustomerInquiryDetail() {
             </Card>
           )}
 
-          <Card>
-            <CardHeader title="Your construction team" />
-            <CardBody>
-              <div className="flex items-start gap-4">
-                <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-navy-800 text-gold-400">
-                  <HardHat className="size-6" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-sm text-slate-700">{TEAM_TEXT[s]}</p>
-                  {s !== 'cancelled' && (
-                    <p className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
-                      <BadgeCheck className="size-3.5" /> Vetted by Mumin Build Connect
-                    </p>
-                  )}
+          {!direct && (
+            <Card>
+              <CardHeader title="Your construction team" />
+              <CardBody>
+                <div className="flex items-start gap-4">
+                  <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-navy-800 text-gold-400">
+                    <HardHat className="size-6" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm text-slate-700">{TEAM_TEXT[s]}</p>
+                    {s !== 'cancelled' && (
+                      <p className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
+                        <BadgeCheck className="size-3.5" /> Vetted by Mumin Build Connect
+                      </p>
+                    )}
+                  </div>
                 </div>
-              </div>
-              <p className="mt-4 flex items-start gap-2 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
-                <ShieldCheck className="mt-0.5 size-4 shrink-0 text-navy-600" />
-                The MBC team is your single point of contact. Send us a message or WhatsApp us with any question about your project.
-              </p>
-              <ButtonAnchor href={WHATSAPP_URL} target="_blank" rel="noreferrer" variant="outline" size="sm" className="mt-3 w-full">
-                <SocialIcon name="whatsapp" className="size-4 text-emerald-600" /> WhatsApp the MBC team
-              </ButtonAnchor>
-            </CardBody>
-          </Card>
+                <p className="mt-4 flex items-start gap-2 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
+                  <ShieldCheck className="mt-0.5 size-4 shrink-0 text-navy-600" />
+                  The MBC team is your single point of contact. Send us a message or WhatsApp us with any question about your project.
+                </p>
+                <ButtonAnchor href={WHATSAPP_URL} target="_blank" rel="noreferrer" variant="outline" size="sm" className="mt-3 w-full">
+                  <SocialIcon name="whatsapp" className="size-4 text-emerald-600" /> WhatsApp the MBC team
+                </ButtonAnchor>
+              </CardBody>
+            </Card>
+          )}
 
           <Card>
             <CardHeader title="Timeline" />
@@ -292,15 +334,15 @@ export default function CustomerInquiryDetail() {
       <Modal
         open={cancelOpen}
         onClose={() => setCancelOpen(false)}
-        title="Cancel this inquiry?"
-        description="You can always start a new inquiry later."
+        title={`Cancel this ${noun}?`}
+        description={`You can always start a new ${noun} later.`}
         footer={
           <>
             <Button variant="ghost" onClick={() => setCancelOpen(false)} disabled={!!pending}>
-              Keep inquiry
+              Keep {noun}
             </Button>
             <Button variant="danger" onClick={() => void doCancel()} loading={pending === 'cancel'}>
-              Cancel inquiry
+              Cancel {noun}
             </Button>
           </>
         }

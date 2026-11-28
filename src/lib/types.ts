@@ -16,9 +16,36 @@ export interface User {
   /** Only set for company users. */
   companyId: string | null
   createdAt: string
+  /**
+   * Registration fee. A customer who signs up starts with approved = false and
+   * cannot use the portal until the admin confirms the payment. Always true for
+   * admin and company users.
+   */
+  approved: boolean
+  approvedAt: string | null
+  /** Fee owed at sign-up (USD); null for accounts created before the fee existed. */
+  feeAmount: number | null
+  /** What the customer entered as proof of payment, waiting for the admin. */
+  feeReference: string | null
+  feeSubmittedAt: string | null
 }
 
+/**
+ * What the customer is asking for. `construction` goes through the company
+ * workflow (assignment, budget, commission, progress). `land` and `rent` are
+ * handled by the MBC admin directly: never assigned, no budget agreement, no
+ * commission, and they only move submitted -> under_review -> completed.
+ */
+export type RequestKind = 'construction' | 'land' | 'rent'
+
+/** Construction only. */
 export type ProjectType = 'villa' | 'apartment' | 'commercial' | 'renovation' | 'design'
+/** Land only. */
+export type LandUse = 'residential' | 'commercial' | 'agricultural' | 'mixed'
+/** Rent only. */
+export type RentPropertyType = 'house' | 'villa' | 'apartment' | 'room'
+/** Rent only. */
+export type Furnishing = 'furnished' | 'unfurnished' | 'any'
 
 export type InquiryStatus =
   | 'submitted'
@@ -140,18 +167,30 @@ export interface InquiryCompanySummary {
 export interface Inquiry {
   id: string
   ref: string
+  kind: RequestKind
   title: string
-  projectType: ProjectType
+  /** Construction only; null for land and rent. */
+  projectType: ProjectType | null
   description: string
   city: string
   district: string
+  /** Construction: the plot. Land: the area the customer wants. Null for rent. */
   plotSize: number | null
   floors: number | null
   hasLand: boolean
   hasDesign: boolean
+  /** Land only. */
+  landUse: LandUse | null
+  /** Rent only. */
+  propertyType: RentPropertyType | null
+  bedrooms: number | null
+  bathrooms: number | null
+  furnishing: Furnishing | null
+  /** Construction: project budget. Land: purchase price. Rent: USD per month. */
   budgetMin: number
   budgetMax: number
   timeline: Timeline
+  /** Rent: the move-in date. */
   preferredStart: string | null
   status: InquiryStatus
 
@@ -192,6 +231,7 @@ export interface Inquiry {
 
 export type NewInquiryInput = Pick<
   Inquiry,
+  | 'kind'
   | 'title'
   | 'projectType'
   | 'description'
@@ -201,6 +241,11 @@ export type NewInquiryInput = Pick<
   | 'floors'
   | 'hasLand'
   | 'hasDesign'
+  | 'landUse'
+  | 'propertyType'
+  | 'bedrooms'
+  | 'bathrooms'
+  | 'furnishing'
   | 'budgetMin'
   | 'budgetMax'
   | 'timeline'
@@ -261,6 +306,18 @@ export interface CustomerRow {
   createdAt: string
   inquiryCount: number
   openCount: number
+  /**
+   * Registration fee. A customer who signs up starts with approved = false and
+   * cannot use the portal until the admin confirms the payment. Always true for
+   * admin and company users.
+   */
+  approved: boolean
+  approvedAt: string | null
+  /** Fee owed at sign-up (USD); null for accounts created before the fee existed. */
+  feeAmount: number | null
+  /** What the customer entered as proof of payment, waiting for the admin. */
+  feeReference: string | null
+  feeSubmittedAt: string | null
 }
 
 export interface ContactMessage {
@@ -296,11 +353,19 @@ export interface AdminStats {
     commissionEarned: number
     commissionCollected: number
     commissionOutstanding: number
+    /** Registration fees of approved customers (USD), and how many customers are in each state. */
+    registrationFees: number
+    registrationFeesPaid: number
+    registrationFeesToConfirm: number
+    registrationFeesUnpaid: number
     customers: number
     companies: number
     activeCompanies: number
   }
   byStatus: Record<InquiryStatus, number>
+  /** Every kind present, in construction/land/rent order (zeros allowed). */
+  byKind: Array<{ kind: RequestKind; count: number }>
+  /** Construction inquiries only. */
   byProjectType: Array<{ projectType: ProjectType; count: number }>
   /** Last 12 months, oldest first, every month present (zeros allowed). */
   monthly: MonthlyPoint[]

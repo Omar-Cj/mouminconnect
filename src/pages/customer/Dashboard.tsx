@@ -3,19 +3,20 @@ import { ArrowRight, Banknote, ClipboardList, FilePlus2, FolderOpen, HandCoins, 
 import { DashboardHeader, ErrorPanel, KpiCard, ListSkeleton } from '@/components/dashboard'
 import { StatusBadge } from '@/components/ui/Badge'
 import { ButtonLink } from '@/components/ui/Button'
-import { COMMISSION_RATE, PROJECT_TYPES, STATUS, STATUS_LIST } from '@/lib/constants'
-import { cx, fmtMoney, fmtRange, timeAgo } from '@/lib/format'
+import { InquiryIcon, KindIcon } from '@/components/ui/ProjectTypeIcon'
+import { COMMISSION_RATE, KIND_PARAM, REQUEST_KINDS, REQUEST_KIND_LIST, STATUS } from '@/lib/constants'
+import { budgetLabel, fmtBudget, isDirect, progressPct, statusHint, typeLabel } from '@/lib/inquiry'
+import { cx, fmtMoney, timeAgo } from '@/lib/format'
 import { useTitle } from '@/lib/hooks'
 import type { CustomerStats, Inquiry } from '@/lib/types'
 import { useStats } from '@/lib/useStats'
 import { useStore } from '@/store/store-context'
 
-const MAX_STEP = Math.max(1, ...STATUS_LIST.filter((s) => s !== 'cancelled').map((s) => STATUS[s]?.step ?? 0))
-
-function progressPct(i: Inquiry): number {
-  if (i.status === 'completed') return 100
-  if (i.status === 'cancelled') return 0
-  return Math.round(((STATUS[i.status]?.step ?? 0) / MAX_STEP) * 100)
+/** Same tile colours as the wizard's kind cards, so the three kinds read at a glance. */
+const KIND_TILE: Record<Inquiry['kind'], string> = {
+  construction: 'bg-gold-100 text-gold-700',
+  land: 'bg-emerald-50 text-emerald-700',
+  rent: 'bg-sky-50 text-sky-700',
 }
 
 /** Inquiry card for the customer. Never shows company identity (the API does not send it). */
@@ -24,6 +25,7 @@ function CustomerInquiryCard({ i }: { i: Inquiry }) {
   const media = latest?.media[0]
   const pct = progressPct(i)
   const offer = i.status === 'budget_proposed'
+  const direct = isDirect(i)
   return (
     <Link
       to={`/app/inquiries/${i.id}`}
@@ -33,11 +35,15 @@ function CustomerInquiryCard({ i }: { i: Inquiry }) {
       )}
     >
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
+        <span className={cx('flex size-10 shrink-0 items-center justify-center rounded-xl', KIND_TILE[i.kind])} title={REQUEST_KINDS[i.kind].short}>
+          <InquiryIcon inquiry={i} className="size-5" aria-hidden />
+          <span className="sr-only">{REQUEST_KINDS[i.kind].short}</span>
+        </span>
+        <div className="min-w-0 flex-1">
           <p className="font-mono text-xs text-slate-500">{i.ref}</p>
           <h3 className="mt-0.5 truncate font-display text-base font-bold text-navy-900 group-hover:text-navy-700">{i.title}</h3>
           <p className="mt-0.5 truncate text-xs text-slate-500">
-            {PROJECT_TYPES[i.projectType]?.label ?? i.projectType} · {i.city}
+            {typeLabel(i)} · {i.city}
           </p>
         </div>
         <StatusBadge status={i.status} />
@@ -62,14 +68,14 @@ function CustomerInquiryCard({ i }: { i: Inquiry }) {
             style={{ width: `${pct}%` }}
           />
         </div>
-        <p className="mt-2 line-clamp-2 text-xs text-slate-500">{STATUS[i.status]?.customerHint}</p>
+        <p className="mt-2 line-clamp-2 text-xs text-slate-500">{statusHint(i, 'customer')}</p>
       </div>
 
       <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">
         <div>
-          <dt className="text-slate-500">{i.approvedBudget ? 'Approved budget' : offer && i.proposedBudget ? 'Offer' : 'Your budget'}</dt>
+          <dt className="text-slate-500">{!direct && i.approvedBudget ? 'Approved budget' : !direct && offer && i.proposedBudget ? 'Offer' : direct ? budgetLabel(i.kind) : 'Your budget'}</dt>
           <dd className="mt-0.5 font-semibold tabular-nums text-navy-900">
-            {i.approvedBudget ? fmtMoney(i.approvedBudget) : offer && i.proposedBudget ? fmtMoney(i.proposedBudget) : fmtRange(i.budgetMin, i.budgetMax)}
+            {!direct && i.approvedBudget ? fmtMoney(i.approvedBudget) : !direct && offer && i.proposedBudget ? fmtMoney(i.proposedBudget) : fmtBudget(i)}
           </dd>
         </div>
         <div>
@@ -123,10 +129,10 @@ export default function CustomerDashboard() {
       <DashboardHeader
         eyebrow={firstName ? `Salaam, ${firstName}` : 'Welcome'}
         title="My inquiries"
-        description="Follow each project from your request to handover. MBC handles the builder for you."
+        description="Follow each request from start to finish. MBC handles the builder for construction projects and finds land or a house to rent for you directly."
         actions={
           <ButtonLink to="/app/inquiries/new" variant="gold">
-            <FilePlus2 className="size-4" /> Start a new inquiry
+            <FilePlus2 className="size-4" /> Start a new request
           </ButtonLink>
         }
       />
@@ -157,7 +163,7 @@ export default function CustomerDashboard() {
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard loading={busy} label="Total inquiries" value={t?.total ?? 0} icon={<ClipboardList />} hint={t ? `${t.completed} completed` : undefined} />
-        <KpiCard loading={busy} label="Open" value={t?.open ?? 0} icon={<FolderOpen />} tone="amber" hint="Being reviewed or waiting on a builder" />
+        <KpiCard loading={busy} label="Open" value={t?.open ?? 0} icon={<FolderOpen />} tone="amber" hint="Being reviewed by our team or a builder" />
         <KpiCard
           loading={busy}
           label="Approved budget"
@@ -177,7 +183,7 @@ export default function CustomerDashboard() {
       </div>
 
       <section className="mt-8">
-        <h2 className="mb-3 font-display text-lg font-bold text-navy-900">Your projects</h2>
+        <h2 className="mb-3 font-display text-lg font-bold text-navy-900">Your requests</h2>
         {storeLoading ? (
           <div className="rounded-2xl border border-slate-200/80 bg-white shadow-soft">
             <ListSkeleton rows={3} />
@@ -187,13 +193,17 @@ export default function CustomerDashboard() {
             <span className="mb-4 flex size-12 items-center justify-center rounded-2xl bg-white text-navy-600 shadow-soft">
               <Inbox className="size-6" aria-hidden />
             </span>
-            <h3 className="font-display text-base font-bold text-navy-900">No inquiries yet</h3>
-            <p className="mt-1 max-w-sm text-sm text-slate-500">
-              Tell us what you want to build. It takes about five minutes, and we will match you with a vetted builder and come back with a budget.
+            <h3 className="font-display text-base font-bold text-navy-900">No requests yet</h3>
+            <p className="mt-1 max-w-md text-sm text-slate-500">
+              Tell us what you need: a building or renovation project, a plot of land to buy or a house to rent. It takes a few minutes, and our team comes back to you within one working day.
             </p>
-            <ButtonLink to="/app/inquiries/new" variant="gold" className="mt-5">
-              Start your first inquiry <ArrowRight className="size-4" />
-            </ButtonLink>
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
+              {REQUEST_KIND_LIST.map((k) => (
+                <ButtonLink key={k} to={`/app/inquiries/new?${KIND_PARAM}=${k}`} variant={k === 'construction' ? 'gold' : 'outline'}>
+                  <KindIcon kind={k} className="size-4" aria-hidden /> {REQUEST_KINDS[k].label}
+                </ButtonLink>
+              ))}
+            </div>
           </div>
         ) : (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">

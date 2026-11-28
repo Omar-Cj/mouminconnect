@@ -16,7 +16,7 @@ import {
   lastTwo,
 } from '@/components/dashboard'
 import { StatusBadge } from '@/components/ui/Badge'
-import { PROJECT_TYPES } from '@/lib/constants'
+import { typeLabel } from '@/lib/inquiry'
 import { fmtMoney, fmtRange, timeAgo } from '@/lib/format'
 import { useTitle } from '@/lib/hooks'
 import type { CompanyStats, Inquiry, InquiryStatus } from '@/lib/types'
@@ -36,7 +36,7 @@ function latestProgressAt(i: Inquiry): number | null {
 function ProjectMeta({ i }: { i: Inquiry }) {
   return (
     <span className="block truncate text-xs text-slate-500">
-      <span className="font-mono">{i.ref}</span> · {PROJECT_TYPES[i.projectType]?.label ?? i.projectType} · {i.city}
+      <span className="font-mono">{i.ref}</span> · {typeLabel(i)} · {i.city}
     </span>
   )
 }

@@ -1,5 +1,6 @@
 import { Hero } from '@/components/sections/Hero'
 import { FlowStrip } from '@/components/sections/FlowStrip'
+import { RequestKinds } from '@/components/sections/RequestKinds'
 import { Services } from '@/components/sections/Services'
 import { HowWeWork } from '@/components/sections/HowWeWork'
 import { ProjectTypes } from '@/components/sections/ProjectTypes'
@@ -14,6 +15,7 @@ export default function Home() {
     <>
       <Hero />
       <FlowStrip />
+      <RequestKinds />
       <Services />
       <HowWeWork />
       <ProjectTypes />

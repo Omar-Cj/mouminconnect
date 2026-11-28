@@ -69,7 +69,10 @@ def test_customers_and_contact(flow):
     a["amina"].post(f"/inquiries/{iid}/cancel")
     rows = a["admin"].get("/customers").get_json()["customers"]
     amina = next(r for r in rows if r["name"] == "Amina Warsame")
-    assert set(amina) == {"id", "name", "email", "phone", "city", "createdAt", "inquiryCount", "openCount"}
+    assert set(amina) == {
+        "id", "name", "email", "phone", "city", "createdAt", "inquiryCount", "openCount",
+        "approved", "approvedAt", "feeAmount", "feeReference", "feeSubmittedAt",
+    }
     assert amina["inquiryCount"] == 2 and amina["openCount"] == 1
     assert len(rows) == 2
 
@@ -95,10 +98,12 @@ def test_stats_shapes(flow):
 
     s = a["admin"].get("/stats").get_json()
     assert s["role"] == "admin"
-    assert set(s) == {"role", "totals", "byStatus", "byProjectType", "monthly"}
+    assert set(s) == {"role", "totals", "byStatus", "byKind", "byProjectType", "monthly"}
+    assert s["byKind"] == [{"kind": "construction", "count": 3}, {"kind": "land", "count": 0}, {"kind": "rent", "count": 0}]
     assert set(s["totals"]) == {
         "inquiries", "awaitingAction", "inProgress", "completed", "cancelled", "approvedValue", "commissionEarned",
         "commissionCollected", "commissionOutstanding", "customers", "companies", "activeCompanies",
+        "registrationFees", "registrationFeesPaid", "registrationFeesToConfirm", "registrationFeesUnpaid",
     }
     t = s["totals"]
     assert t["inquiries"] == 3 and t["approvedValue"] == 180000 and t["commissionEarned"] == 10800

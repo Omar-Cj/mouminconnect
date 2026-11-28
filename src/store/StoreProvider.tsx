@@ -42,8 +42,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   /** Load everything the given role may see. */
   const loadFor = useCallback(
-    async (role: Role) => {
+    async (role: Role, approved = true) => {
       const s = session.current
+      // a customer who has not been approved yet has nothing to load (the API answers 403)
+      if (!approved) {
+        setDataLoading(false)
+        return
+      }
       try {
         const [inq, comp, cust] = await Promise.all([
           api.get<{ inquiries: Inquiry[] }>('/inquiries'),
@@ -71,7 +76,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       clearData()
       setDataLoading(true)
       setUser(u)
-      void loadFor(u.role)
+      void loadFor(u.role, u.approved)
     },
     [clearData, loadFor],
   )
@@ -95,8 +100,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   // refresh silently when the tab regains focus (other roles may have acted meanwhile)
   const role = user?.role
+  const approved = user?.approved
   useEffect(() => {
-    if (!role) return
+    if (!role || !approved) return
     let last = Date.now()
     const onFocus = () => {
       if (Date.now() - last < 15_000) return
@@ -105,7 +111,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
-  }, [role, loadFor])
+  }, [role, approved, loadFor])
 
   // ---------- helpers ----------
   /** Runs an API call; a 401 means the session expired, so drop to signed-out. */
@@ -150,7 +156,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     loading: booting || dataLoading,
 
     refresh: async () => {
-      if (user) await loadFor(user.role)
+      if (user) await loadFor(user.role, user.approved)
     },
 
     loadInquiry: async (id) => {
@@ -191,6 +197,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
     changePassword: async (current, next) => {
       await call(() => api.post('/auth/password', { current, next }))
+    },
+    submitFeePayment: async (reference) => {
+      const { user: u } = await call(() => api.post<UserRes>('/auth/fee-payment', { reference: reference.trim() }))
+      setUser(u)
+      return u
+    },
+    refreshUser: async () => {
+      const { user: u } = await api.get<{ user: User | null }>('/auth/me')
+      if (!u) {
+        signedOut()
+        return null
+      }
+      // approval just came through: load the portal data
+      if (user && !user.approved && u.approved) signedIn(u)
+      else setUser(u)
+      return u
     },
 
     // customer
@@ -246,6 +268,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       fd.append('note', input.note.trim())
       for (const f of input.files) fd.append('media', f, f.name)
       return inquiryAction(`/inquiries/${id}/progress`, fd)
+    },
+
+    // customers
+    setCustomerApproved: async (id, approved) => {
+      const { customer } = await call(() => api.post<{ customer: CustomerRow }>(`/customers/${id}/approval`, { approved }))
+      setCustomers((prev) => prev.map((c) => (c.id === id ? customer : c)))
+      return customer
     },
 
     // companies

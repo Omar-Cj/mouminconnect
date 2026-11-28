@@ -157,12 +157,16 @@ CUSTOMERS = [
 
 
 def inquiry(customer, days, **fields):
+    kind = fields.setdefault("kind", "construction")
     fields.setdefault("district", "")
     fields.setdefault("plot_size", None)
-    fields.setdefault("floors", None)
-    fields.setdefault("has_land", True)
-    fields.setdefault("has_design", False)
     fields.setdefault("preferred_start", None)
+    if kind == "construction":
+        fields.setdefault("floors", None)
+        fields.setdefault("has_land", True)
+        fields.setdefault("has_design", False)
+    elif kind == "rent":
+        fields.setdefault("furnishing", "any")
     fields["budget_min"] = Decimal(fields["budget_min"])
     fields["budget_max"] = Decimal(fields["budget_max"])
     inq = wf.create_inquiry(customer, fields, at=ago(days))
@@ -361,6 +365,37 @@ def run_seed() -> dict:
     inquiry(amina, 1, title="Kitchen and roof renovation", project_type="renovation",
             description="Renovate the kitchen of our existing house (new cabinets, tiling, plumbing) and repair a leaking section of the roof before the next rainy season.",
             city="Hargeisa", district="New Hargeisa", floors=1, budget_min=8000, budget_max=15000, timeline="asap")
+
+    # ---- land and rent: handled by MBC directly, never mapped to a company
+    # land purchase completed
+    i = inquiry(hodan, 95, kind="land", title="Residential plot in Masalaha", land_use="residential",
+                description="Looking for a fenced residential plot of about 20m × 20m with a clean title deed, close to a main road.",
+                city="Hargeisa", district="Masalaha", plot_size=400, budget_min=15000, budget_max=25000, timeline="1_3_months")
+    wf.review(i, admin, at=ago(94))
+    wf.add_message(i, admin, "Hello Hodan, we have two plots in Masalaha that match. We will check the title deeds with the land office before arranging a visit.", "customer", at=ago(92))
+    wf.add_message(i, hodan, "Thank you. The second plot near the school is my preference.", "customer", at=ago(88))
+    wf.add_note(i, admin, "Title deed verified at the land office. Seller agreed $21,000.", at=ago(80))
+    wf.complete(i, admin, "Sale signed at the notary; deed transferred.", at=ago(70))
+
+    # commercial land in Berbera - under review
+    i = inquiry(faisal, 20, kind="land", title="Commercial plot on the port road", land_use="commercial",
+                description="Plot for a small warehouse and shop, ideally on or near the port road with truck access.",
+                city="Berbera", district="Port road", plot_size=800, budget_min=30000, budget_max=60000, timeline="3_6_months")
+    wf.review(i, admin, at=ago(19))
+    wf.add_message(i, admin, "Thanks Faisal, we are asking our contacts in Berbera about plots with truck access and will share options this week.", "customer", at=ago(18))
+
+    # house to rent in Hargeisa - just submitted
+    inquiry(sahra, 2, kind="rent", title="Three-bedroom house to rent", property_type="house", bedrooms=3, bathrooms=2,
+            furnishing="unfurnished", description="Family of five looking for a house with a compound and water tank, close to schools.",
+            city="Hargeisa", district="Jigjiga Yar", budget_min=400, budget_max=650, timeline="asap",
+            preferred_start=(NOW + timedelta(days=14)).date())
+
+    # apartment to rent in Burao - cancelled by the customer
+    i = inquiry(yusuf, 60, kind="rent", title="Furnished apartment for a short stay", property_type="apartment", bedrooms=2,
+                furnishing="furnished", description="Two-bedroom furnished apartment for six months while our house is being built.",
+                city="Burao", district="Burao east", budget_min=250, budget_max=400, timeline="asap")
+    wf.review(i, admin, at=ago(59))
+    wf.cancel(i, yusuf, "Found a place through family.", at=ago(55))
 
     db.session.add(ContactMessage(name="Abdi Hassan", email="abdi@example.com", phone="+252 63 501 2020",
                                   message="Do you also handle projects in Gabiley?", at=ago(5)))

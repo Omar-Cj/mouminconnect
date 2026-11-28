@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router'
-import { ArrowLeft, BadgeCheck, CheckCheck, Eye, Handshake, Hammer, KeyRound, Mail, MapPin, Phone, RefreshCcw, Search, Star, StickyNote, XCircle } from 'lucide-react'
+import { ArrowLeft, BadgeCheck, CheckCheck, Eye, Handshake, Hammer, Info, KeyRound, Mail, MapPin, Phone, RefreshCcw, Search, Star, StickyNote, XCircle } from 'lucide-react'
 import { SocialIcon } from '@/components/brand/SocialIcons'
 import { ActivityFeed } from '@/components/ui/ActivityFeed'
 import { Badge, StatusBadge, type Tone } from '@/components/ui/Badge'
@@ -14,7 +14,8 @@ import { Toggle } from '@/components/ui/Toggle'
 import { PageSpinner } from '@/components/inquiry/PageSpinner'
 import { ProgressFeed } from '@/components/inquiry/ProgressFeed'
 import { ProjectDetails } from '@/components/inquiry/ProjectDetails'
-import { PROJECT_TYPES, STATUS } from '@/lib/constants'
+import { PROJECT_TYPES } from '@/lib/constants'
+import { isDirect, statusHint, typeLabel } from '@/lib/inquiry'
 import { cx, fmtDate, fmtDateTime, fmtMoney, fmtMoneyExact, fmtRange, timeAgo } from '@/lib/format'
 import { useTitle } from '@/lib/hooks'
 import type { AssignmentOutcome, Company, Inquiry, MessageChannel } from '@/lib/types'
@@ -108,7 +109,7 @@ export default function AdminInquiryDetail() {
     if (!inquiry) return [] as Array<{ company: Company; blocked: string | null }>
     const needle = search.trim().toLowerCase()
     return companies
-      .filter((c) => showAll || c.specialties.includes(inquiry.projectType))
+      .filter((c) => showAll || (inquiry.projectType != null && c.specialties.includes(inquiry.projectType)))
       .filter((c) => !needle || c.name.toLowerCase().includes(needle) || c.city.toLowerCase().includes(needle))
       .map((c) => ({ company: c, blocked: blockedReason(c, inquiry) }))
       .sort((a, b) => {
@@ -127,10 +128,17 @@ export default function AdminInquiryDetail() {
   const s = inquiry.status
   const customer = inquiry.customer
   const company = inquiry.company
-  const canCancel = s === 'submitted' || s === 'under_review' || s === 'assigned' || s === 'budget_proposed'
-  const canComplete = s === 'approved' || s === 'in_progress'
+  // Land and rent are handled by the MBC team directly: no company, budget, progress or commission.
+  // Their flow is submitted -> under_review -> completed, cancel while open, reopen once closed.
+  const direct = isDirect(inquiry)
+  const canReview = s === 'submitted'
+  const canMap = !direct && (s === 'submitted' || s === 'under_review')
+  const canCancel = direct ? s === 'submitted' || s === 'under_review' : s === 'submitted' || s === 'under_review' || s === 'assigned' || s === 'budget_proposed'
+  const canComplete = direct ? s === 'under_review' : s === 'approved' || s === 'in_progress'
   const closed = s === 'completed' || s === 'cancelled'
-  const messages = inquiry.messages.filter((m) => m.channel === tab)
+  const channel: MessageChannel = direct ? 'customer' : tab
+  const messages = inquiry.messages.filter((m) => m.channel === channel)
+  const noun = inquiry.kind === 'land' ? 'land request' : inquiry.kind === 'rent' ? 'rental request' : 'project'
   const countFor = (c: MessageChannel) => inquiry.messages.filter((m) => m.channel === c).length
   const assignments = [...inquiry.assignments].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 
@@ -141,7 +149,7 @@ export default function AdminInquiryDetail() {
     setMsgCustomer(
       `Good news${customer ? `, ${customer.name.split(' ')[0]}` : ''}. A vetted builder from our network is now reviewing your project and budget. We will update you as soon as they respond.`,
     )
-    setMsgCompany(`Mumin Build Connect has a new ${PROJECT_TYPES[inquiry.projectType].label.toLowerCase()} project for you in ${inquiry.city}. Please review the details and approve, adjust the budget or decline.`)
+    setMsgCompany(`Mumin Build Connect has a new ${typeLabel(inquiry).toLowerCase()} project for you in ${inquiry.city}. Please review the details and approve, adjust the budget or decline.`)
     setModal('map')
   }
   const openText = (kind: 'complete' | 'reopen' | 'cancel') => {
@@ -184,7 +192,7 @@ export default function AdminInquiryDetail() {
           </div>
           <h1 className="mt-1 font-display text-2xl font-extrabold text-navy-900 sm:text-3xl">{inquiry.title}</h1>
           <p className="mt-1 text-sm text-slate-500">
-            {PROJECT_TYPES[inquiry.projectType].label} · Submitted {fmtDate(inquiry.createdAt)} · Updated {timeAgo(inquiry.updatedAt)}
+            {typeLabel(inquiry)} · Submitted {fmtDate(inquiry.createdAt)} · Updated {timeAgo(inquiry.updatedAt)}
           </p>
         </div>
         {customer && (
@@ -207,8 +215,8 @@ export default function AdminInquiryDetail() {
       </div>
 
       <div className="card mt-6 p-5">
-        <StatusStepper status={s} offerLabel="Budget offer: waiting on customer" />
-        <p className="mt-4 text-sm text-slate-600">{STATUS[s].description}</p>
+        <StatusStepper status={s} kind={inquiry.kind} offerLabel="Budget offer: waiting on customer" />
+        <p className="mt-4 text-sm text-slate-600">{statusHint(inquiry, 'admin')}</p>
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-12">
@@ -216,33 +224,44 @@ export default function AdminInquiryDetail() {
           <ProjectDetails inquiry={inquiry} />
 
           <Card>
-            <CardHeader title="Messages" description={tab === 'customer' ? 'Visible to the customer. Never mention the company name here.' : 'Visible to the mapped company. Never share customer contact details here.'} />
-            <div className="flex gap-1 border-b border-slate-100 px-5 pt-3" role="tablist" aria-label="Message threads">
-              {(['customer', 'company'] as MessageChannel[]).map((c) => (
-                <button
-                  key={c}
-                  role="tab"
-                  aria-selected={tab === c}
-                  onClick={() => setTab(c)}
-                  className={cx('-mb-px rounded-t-lg border-b-2 px-3.5 py-2 text-sm font-semibold transition', tab === c ? 'border-navy-800 text-navy-900' : 'border-transparent text-slate-500 hover:text-navy-800')}
-                >
-                  {c === 'customer' ? 'Customer' : 'Company'}
-                  <span className="ml-1.5 rounded-full bg-slate-100 px-1.5 text-xs text-slate-600">{countFor(c)}</span>
-                </button>
-              ))}
-            </div>
+            <CardHeader
+              title={direct ? 'Messages with the customer' : 'Messages'}
+              description={
+                direct
+                  ? `Visible to the customer. Send options and updates for this ${noun} here.`
+                  : tab === 'customer'
+                    ? 'Visible to the customer. Never mention the company name here.'
+                    : 'Visible to the mapped company. Never share customer contact details here.'
+              }
+            />
+            {!direct && (
+              <div className="flex gap-1 border-b border-slate-100 px-5 pt-3" role="tablist" aria-label="Message threads">
+                {(['customer', 'company'] as MessageChannel[]).map((c) => (
+                  <button
+                    key={c}
+                    role="tab"
+                    aria-selected={tab === c}
+                    onClick={() => setTab(c)}
+                    className={cx('-mb-px rounded-t-lg border-b-2 px-3.5 py-2 text-sm font-semibold transition', tab === c ? 'border-navy-800 text-navy-900' : 'border-transparent text-slate-500 hover:text-navy-800')}
+                  >
+                    {c === 'customer' ? 'Customer' : 'Company'}
+                    <span className="ml-1.5 rounded-full bg-slate-100 px-1.5 text-xs text-slate-600">{countFor(c)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
             <CardBody>
               <MessageThread
-                key={tab}
+                key={channel}
                 messages={messages}
-                onSend={(t) => must('message', () => sendMessage(inquiry.id, t, tab))}
-                placeholder={tab === 'customer' ? 'Reply to the customer…' : company ? `Message ${company.name}…` : 'Message the company…'}
-                emptyText={tab === 'company' && !company ? 'No company is mapped yet.' : undefined}
+                onSend={(t) => must('message', () => sendMessage(inquiry.id, t, channel))}
+                placeholder={channel === 'customer' ? 'Reply to the customer…' : company ? `Message ${company.name}…` : 'Message the company…'}
+                emptyText={channel === 'company' && !company ? 'No company is mapped yet.' : undefined}
               />
             </CardBody>
           </Card>
 
-          {(inquiry.progress.length > 0 || canComplete) && (
+          {!direct && (inquiry.progress.length > 0 || canComplete) && (
             <Card>
               <CardHeader title="Progress updates" description="Posted by the company. The customer sees them as “Your construction team”." action={<Hammer className="size-5 text-gold-600" />} />
               <CardBody>
@@ -286,19 +305,28 @@ export default function AdminInquiryDetail() {
 
         <div className="min-w-0 space-y-6 xl:col-span-5">
           <Card>
-            <CardHeader title="Actions" description="Move this inquiry through the process." />
+            <CardHeader title="Actions" description={`Move this ${noun} through the process.`} />
             <CardBody className="space-y-2">
-              {s === 'submitted' && (
+              {direct && (
+                <p className="flex gap-2 rounded-xl bg-gold-50 p-3 text-sm text-navy-900">
+                  <Info className="mt-0.5 size-4 shrink-0 text-gold-600" aria-hidden />
+                  <span>
+                    {inquiry.kind === 'land' ? 'Land' : 'Rent'} requests are handled by the MBC team directly: no company is mapped and no commission applies. Reply to the customer in the
+                    message thread, then mark the request completed.
+                  </span>
+                </p>
+              )}
+              {canReview && (
                 <Button variant="primary" className="w-full" loading={pending === 'review'} disabled={!!pending} onClick={() => void run('review', () => startReview(inquiry.id), 'Review started')}>
                   <Eye className="size-4" /> Start review
                 </Button>
               )}
-              {(s === 'submitted' || s === 'under_review') && (
+              {canMap && (
                 <Button variant="gold" className="w-full" onClick={openMap} disabled={!!pending}>
                   <Handshake className="size-4" /> Map to company
                 </Button>
               )}
-              {s === 'assigned' && (
+              {!direct && s === 'assigned' && (
                 <>
                   <p className="rounded-xl bg-navy-50 p-3 text-sm text-navy-900">Waiting for {company?.name ?? 'the company'} to approve, adjust or reject.</p>
                   <Button variant="outline" className="w-full" onClick={openMap} disabled={!!pending}>
@@ -306,7 +334,7 @@ export default function AdminInquiryDetail() {
                   </Button>
                 </>
               )}
-              {s === 'budget_proposed' && (
+              {!direct && s === 'budget_proposed' && (
                 <p className="rounded-xl bg-violet-50 p-3 text-sm text-violet-900">
                   {company?.name ?? 'The company'} proposed <strong>{fmtMoney(inquiry.proposedBudget ?? 0)}</strong> (customer range {fmtRange(inquiry.budgetMin, inquiry.budgetMax)}). Waiting for the customer to accept or decline.
                   {inquiry.proposedReason && <span className="mt-1 block text-xs text-violet-800">Reason: {inquiry.proposedReason}</span>}
@@ -314,25 +342,25 @@ export default function AdminInquiryDetail() {
               )}
               {canComplete && (
                 <Button variant="primary" className="w-full" onClick={() => openText('complete')} disabled={!!pending}>
-                  <CheckCheck className="size-4" /> Mark as completed
+                  <CheckCheck className="size-4" /> {direct ? 'Mark completed' : 'Mark as completed'}
                 </Button>
               )}
               {closed && (
                 <Button variant="outline" className="w-full" onClick={() => openText('reopen')} disabled={!!pending}>
-                  <RefreshCcw className="size-4" /> Reopen inquiry
+                  <RefreshCcw className="size-4" /> {direct ? 'Reopen request' : 'Reopen inquiry'}
                 </Button>
               )}
               {canCancel && (
                 <Button variant="ghost" className="w-full text-red-600 hover:bg-red-50" onClick={() => openText('cancel')} disabled={!!pending}>
-                  <XCircle className="size-4" /> Cancel inquiry
+                  <XCircle className="size-4" /> {direct ? 'Cancel request' : 'Cancel inquiry'}
                 </Button>
               )}
             </CardBody>
           </Card>
 
-          {inquiry.approvedBudget != null && <CommissionCard inquiry={inquiry} />}
+          {!direct && inquiry.approvedBudget != null && <CommissionCard inquiry={inquiry} />}
 
-          {company && (
+          {!direct && company && (
             <Card className="overflow-hidden">
               <div className="h-2 bg-gradient-to-r from-navy-600 to-navy-800" />
               <CardHeader title="Mapped company" description="Admin only. The customer never sees this." />
@@ -367,33 +395,35 @@ export default function AdminInquiryDetail() {
             </Card>
           )}
 
-          <Card>
-            <CardHeader title="Company decisions" description="Every company this inquiry was mapped to." />
-            <CardBody>
-              {assignments.length === 0 ? (
-                <p className="text-sm text-slate-500">Not mapped to any company yet.</p>
-              ) : (
-                <ol className="space-y-3">
-                  {assignments.map((a) => (
-                    <li key={a.id} className="rounded-xl border border-slate-200 p-3.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-sm font-semibold text-navy-900">{a.companyName}</p>
-                        <Badge tone={OUTCOME[a.outcome].tone} dot>
-                          {OUTCOME[a.outcome].label}
-                        </Badge>
-                      </div>
-                      {a.amount != null && <p className="mt-1 text-sm text-slate-700">Amount: <strong>{fmtMoney(a.amount)}</strong></p>}
-                      {a.reason && <p className="mt-1 whitespace-pre-line text-sm text-slate-600">“{a.reason}”</p>}
-                      <p className="mt-1.5 text-xs text-slate-500">
-                        Mapped {fmtDateTime(a.createdAt)}
-                        {a.decidedAt && ` · decided ${fmtDateTime(a.decidedAt)}`}
-                      </p>
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </CardBody>
-          </Card>
+          {!direct && (
+            <Card>
+              <CardHeader title="Company decisions" description="Every company this inquiry was mapped to." />
+              <CardBody>
+                {assignments.length === 0 ? (
+                  <p className="text-sm text-slate-500">Not mapped to any company yet.</p>
+                ) : (
+                  <ol className="space-y-3">
+                    {assignments.map((a) => (
+                      <li key={a.id} className="rounded-xl border border-slate-200 p-3.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-sm font-semibold text-navy-900">{a.companyName}</p>
+                          <Badge tone={OUTCOME[a.outcome].tone} dot>
+                            {OUTCOME[a.outcome].label}
+                          </Badge>
+                        </div>
+                        {a.amount != null && <p className="mt-1 text-sm text-slate-700">Amount: <strong>{fmtMoney(a.amount)}</strong></p>}
+                        {a.reason && <p className="mt-1 whitespace-pre-line text-sm text-slate-600">“{a.reason}”</p>}
+                        <p className="mt-1.5 text-xs text-slate-500">
+                          Mapped {fmtDateTime(a.createdAt)}
+                          {a.decidedAt && ` · decided ${fmtDateTime(a.decidedAt)}`}
+                        </p>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </CardBody>
+            </Card>
+          )}
 
           <Card>
             <CardHeader title="Activity" />
@@ -404,73 +434,75 @@ export default function AdminInquiryDetail() {
         </div>
       </div>
 
-      {/* ---- Map to company ---- */}
-      <Modal
-        open={modal === 'map'}
-        onClose={close}
-        size="lg"
-        title={company ? 'Re-map to another company' : 'Map to company'}
-        description={`Companies ${showAll ? 'in the network' : `specialising in ${PROJECT_TYPES[inquiry.projectType].label.toLowerCase()}`}, nearest city first. The customer never sees which company is chosen.`}
-        footer={
-          <>
-            <Button variant="ghost" onClick={close} disabled={pending === 'map'}>
-              Cancel
-            </Button>
-            <Button variant="gold" onClick={() => void doMap()} disabled={!selected} loading={pending === 'map'}>
-              <Handshake className="size-4" /> Confirm mapping
-            </Button>
-          </>
-        }
-      >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <Input label="Search" placeholder="Company or city…" value={search} onChange={(e) => setSearch(e.target.value)} leading={<Search className="size-4" />} className="flex-1" />
-          <label className="flex h-11 items-center gap-2 text-sm text-slate-700">
-            <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} className="size-4 accent-navy-800" /> Show all specialties
-          </label>
-        </div>
-        <ul className="mt-4 max-h-72 space-y-2 overflow-y-auto pr-1">
-          {candidates.length === 0 && <li className="rounded-xl bg-slate-50 p-4 text-center text-sm text-slate-500">No companies match. Try “Show all specialties”.</li>}
-          {candidates.map(({ company: c, blocked }) => {
-            const active = selected === c.id
-            return (
-              <li key={c.id}>
-                <button
-                  type="button"
-                  onClick={() => !blocked && setSelected(c.id)}
-                  aria-pressed={active}
-                  disabled={!!blocked}
-                  className={cx(
-                    'flex w-full items-center gap-3 rounded-xl border p-3 text-left transition',
-                    blocked ? 'cursor-not-allowed border-slate-200 bg-slate-50 opacity-60' : active ? 'border-navy-700 bg-navy-50 ring-4 ring-navy-500/10' : 'border-slate-200 hover:border-navy-300 hover:bg-slate-50',
-                  )}
-                >
-                  <CompanyMark name={c.name} accent={c.accent} size="sm" />
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-1.5 text-sm font-semibold text-navy-900">
-                      <span className="truncate">{c.name}</span>
-                      {c.verified ? <BadgeCheck className="size-4 shrink-0 text-emerald-600" /> : <Badge tone="amber">Pending</Badge>}
-                    </span>
-                    <span className="block text-xs text-slate-500">
-                      {c.city} · {c.specialties.map((sp) => PROJECT_TYPES[sp].label).join(', ')}
-                    </span>
-                    {blocked && (
-                      <span className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-red-600">
-                        {blocked === 'No company login yet' && <KeyRound className="size-3" />}
-                        {blocked}
-                      </span>
+      {/* ---- Map to company (construction only) ---- */}
+      {!direct && (
+        <Modal
+          open={modal === 'map'}
+          onClose={close}
+          size="lg"
+          title={company ? 'Re-map to another company' : 'Map to company'}
+          description={`Companies ${showAll ? 'in the network' : `specialising in ${typeLabel(inquiry).toLowerCase()}`}, nearest city first. The customer never sees which company is chosen.`}
+          footer={
+            <>
+              <Button variant="ghost" onClick={close} disabled={pending === 'map'}>
+                Cancel
+              </Button>
+              <Button variant="gold" onClick={() => void doMap()} disabled={!selected} loading={pending === 'map'}>
+                <Handshake className="size-4" /> Confirm mapping
+              </Button>
+            </>
+          }
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <Input label="Search" placeholder="Company or city…" value={search} onChange={(e) => setSearch(e.target.value)} leading={<Search className="size-4" />} className="flex-1" />
+            <label className="flex h-11 items-center gap-2 text-sm text-slate-700">
+              <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} className="size-4 accent-navy-800" /> Show all specialties
+            </label>
+          </div>
+          <ul className="mt-4 max-h-72 space-y-2 overflow-y-auto pr-1">
+            {candidates.length === 0 && <li className="rounded-xl bg-slate-50 p-4 text-center text-sm text-slate-500">No companies match. Try “Show all specialties”.</li>}
+            {candidates.map(({ company: c, blocked }) => {
+              const active = selected === c.id
+              return (
+                <li key={c.id}>
+                  <button
+                    type="button"
+                    onClick={() => !blocked && setSelected(c.id)}
+                    aria-pressed={active}
+                    disabled={!!blocked}
+                    className={cx(
+                      'flex w-full items-center gap-3 rounded-xl border p-3 text-left transition',
+                      blocked ? 'cursor-not-allowed border-slate-200 bg-slate-50 opacity-60' : active ? 'border-navy-700 bg-navy-50 ring-4 ring-navy-500/10' : 'border-slate-200 hover:border-navy-300 hover:bg-slate-50',
                     )}
-                  </span>
-                  <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-slate-600">
-                    <Star className="size-3.5 fill-gold-400 text-gold-400" /> {c.rating.toFixed(1)}
-                  </span>
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-        <Textarea label="Message to customer" rows={3} value={msgCustomer} onChange={(e) => setMsgCustomer(e.target.value)} className="mt-4" hint="Optional. Sent to the customer. Do not mention the company." />
-        <Textarea label="Message to company" rows={3} value={msgCompany} onChange={(e) => setMsgCompany(e.target.value)} className="mt-4" hint="Optional. Sent to the company with the project. Customer contact details are never shared." />
-      </Modal>
+                  >
+                    <CompanyMark name={c.name} accent={c.accent} size="sm" />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-1.5 text-sm font-semibold text-navy-900">
+                        <span className="truncate">{c.name}</span>
+                        {c.verified ? <BadgeCheck className="size-4 shrink-0 text-emerald-600" /> : <Badge tone="amber">Pending</Badge>}
+                      </span>
+                      <span className="block text-xs text-slate-500">
+                        {c.city} · {c.specialties.map((sp) => PROJECT_TYPES[sp].label).join(', ')}
+                      </span>
+                      {blocked && (
+                        <span className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-red-600">
+                          {blocked === 'No company login yet' && <KeyRound className="size-3" />}
+                          {blocked}
+                        </span>
+                      )}
+                    </span>
+                    <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-slate-600">
+                      <Star className="size-3.5 fill-gold-400 text-gold-400" /> {c.rating.toFixed(1)}
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+          <Textarea label="Message to customer" rows={3} value={msgCustomer} onChange={(e) => setMsgCustomer(e.target.value)} className="mt-4" hint="Optional. Sent to the customer. Do not mention the company." />
+          <Textarea label="Message to company" rows={3} value={msgCompany} onChange={(e) => setMsgCompany(e.target.value)} className="mt-4" hint="Optional. Sent to the company with the project. Customer contact details are never shared." />
+        </Modal>
+      )}
 
       {/* ---- Complete / reopen / cancel ---- */}
       <Modal
@@ -479,18 +511,20 @@ export default function AdminInquiryDetail() {
         title={modal === 'complete' ? `Mark ${inquiry.ref} as completed?` : modal === 'reopen' ? `Reopen ${inquiry.ref}?` : `Cancel ${inquiry.ref}?`}
         description={
           modal === 'complete'
-            ? 'The customer and the company will see the project as completed.'
+            ? direct
+              ? `The customer will see the ${noun} as completed.`
+              : 'The customer and the company will see the project as completed.'
             : modal === 'reopen'
-              ? 'The inquiry returns to “Under review”.'
-              : 'The customer will see the inquiry as cancelled. You can reopen it later.'
+              ? `The ${direct ? 'request' : 'inquiry'} returns to “Under review”.`
+              : `The customer will see the ${direct ? noun : 'inquiry'} as cancelled. You can reopen it later.`
         }
         footer={
           <>
             <Button variant="ghost" onClick={close} disabled={!!pending}>
-              {modal === 'cancel' ? 'Keep inquiry' : 'Back'}
+              {modal === 'cancel' ? (direct ? 'Keep request' : 'Keep inquiry') : 'Back'}
             </Button>
             <Button variant={modal === 'cancel' ? 'danger' : 'primary'} onClick={() => void doText()} loading={pending === modal}>
-              {modal === 'complete' ? 'Mark completed' : modal === 'reopen' ? 'Reopen' : 'Cancel inquiry'}
+              {modal === 'complete' ? 'Mark completed' : modal === 'reopen' ? 'Reopen' : direct ? 'Cancel request' : 'Cancel inquiry'}
             </Button>
           </>
         }
@@ -500,7 +534,21 @@ export default function AdminInquiryDetail() {
           rows={3}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder={modal === 'cancel' ? 'e.g. Customer no longer building this year' : modal === 'complete' ? 'e.g. Handover done, both fees settled' : 'e.g. Customer wants to try again'}
+          placeholder={
+            modal === 'cancel'
+              ? inquiry.kind === 'land'
+                ? 'e.g. Customer found land elsewhere'
+                : inquiry.kind === 'rent'
+                  ? 'e.g. Customer no longer needs a house'
+                  : 'e.g. Customer no longer building this year'
+              : modal === 'complete'
+                ? inquiry.kind === 'land'
+                  ? 'e.g. Customer chose a plot, seller contact shared'
+                  : inquiry.kind === 'rent'
+                    ? 'e.g. Customer agreed a lease with the owner'
+                    : 'e.g. Handover done, both fees settled'
+                : 'e.g. Customer wants to try again'
+          }
         />
       </Modal>
     </>

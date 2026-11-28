@@ -5,7 +5,7 @@ import { BRAND, WHATSAPP_URL } from '@/lib/constants'
 
 const nav: NavItem[] = [
   { to: '/app', label: 'My inquiries', icon: LayoutDashboard, end: true },
-  { to: '/app/inquiries/new', label: 'New inquiry', icon: FilePlus2 },
+  { to: '/app/inquiries/new', label: 'New request', icon: FilePlus2 },
   { to: '/app/profile', label: 'Profile', icon: UserRound },
 ]
 

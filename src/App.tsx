@@ -15,6 +15,7 @@ import CustomerDashboard from '@/pages/customer/Dashboard'
 import NewInquiry from '@/pages/customer/NewInquiry'
 import CustomerInquiryDetail from '@/pages/customer/InquiryDetail'
 import Profile from '@/pages/customer/Profile'
+import Activate from '@/pages/customer/Activate'
 import AdminShell from '@/pages/admin/AdminShell'
 import AdminDashboard from '@/pages/admin/Dashboard'
 import AdminInquiries from '@/pages/admin/Inquiries'
@@ -47,6 +48,7 @@ export default function App() {
         </Route>
 
         <Route element={<RequireAuth role="customer" />}>
+          <Route path="activate" element={<Activate />} />
           <Route path="app" element={<CustomerShell />}>
             <Route index element={<CustomerDashboard />} />
             <Route path="inquiries/new" element={<NewInquiry />} />

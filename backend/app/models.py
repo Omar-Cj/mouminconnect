@@ -16,7 +16,15 @@ Money = db.Numeric(12, 2)
 Rate = db.Numeric(6, 4)
 
 ROLES = ("customer", "admin", "company")
-PROJECT_TYPES = ("villa", "apartment", "commercial", "renovation", "design")
+# What the customer is asking for. "construction" runs the company workflow;
+# the DIRECT_KINDS are handled by the MBC admin: never assigned to a company,
+# no budget agreement, no commission.
+KINDS = ("construction", "land", "rent")
+DIRECT_KINDS = ("land", "rent")
+PROJECT_TYPES = ("villa", "apartment", "commercial", "renovation", "design")  # construction only
+LAND_USES = ("residential", "commercial", "agricultural", "mixed")  # land only
+RENT_PROPERTY_TYPES = ("house", "villa", "apartment", "room")  # rent only
+FURNISHING = ("furnished", "unfurnished", "any")  # rent only
 STATUSES = (
     "submitted",
     "under_review",
@@ -54,7 +62,20 @@ class User(UserMixin, db.Model):
     company_id = db.Column(db.String(40), db.ForeignKey("companies.id", ondelete="CASCADE"), nullable=True, index=True)
     created_at = db.Column(UTCDateTime, nullable=False, default=utcnow)
 
+    # One-off registration service fee. A customer who signs up on the website
+    # starts with approved_at = NULL and cannot use the portal until the admin
+    # confirms the payment. Users created any other way (admin, company logins,
+    # seed) are approved from the start, hence the default.
+    approved_at = db.Column(UTCDateTime, nullable=True, default=utcnow)
+    fee_amount = db.Column(Money, nullable=True)
+    fee_reference = db.Column(db.String(120), nullable=True)
+    fee_submitted_at = db.Column(UTCDateTime, nullable=True)
+
     company = db.relationship("Company", back_populates="users")
+
+    @property
+    def approved(self) -> bool:
+        return self.role != "customer" or self.approved_at is not None
 
     def set_password(self, password: str) -> None:
         self.password_hash = generate_password_hash(password)
@@ -119,8 +140,9 @@ class Inquiry(db.Model):
     customer_id = db.Column(db.String(40), db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     company_id = db.Column(db.String(40), db.ForeignKey("companies.id", ondelete="SET NULL"), nullable=True, index=True)
 
+    kind = db.Column(db.String(20), nullable=False, default="construction", server_default="construction", index=True)
     title = db.Column(db.String(200), nullable=False)
-    project_type = db.Column(db.String(20), nullable=False)
+    project_type = db.Column(db.String(20), nullable=True)  # construction only
     description = db.Column(db.Text, nullable=False)
     city = db.Column(db.String(80), nullable=False)
     district = db.Column(db.String(120), nullable=False, default="")
@@ -128,6 +150,11 @@ class Inquiry(db.Model):
     floors = db.Column(db.Integer, nullable=True)
     has_land = db.Column(db.Boolean, nullable=False, default=False)
     has_design = db.Column(db.Boolean, nullable=False, default=False)
+    land_use = db.Column(db.String(20), nullable=True)  # land only
+    property_type = db.Column(db.String(20), nullable=True)  # rent only
+    bedrooms = db.Column(db.Integer, nullable=True)  # rent only
+    bathrooms = db.Column(db.Integer, nullable=True)  # rent only
+    furnishing = db.Column(db.String(20), nullable=True)  # rent only
     budget_min = db.Column(Money, nullable=False)
     budget_max = db.Column(Money, nullable=False)
     timeline = db.Column(db.String(20), nullable=False)

@@ -1,11 +1,14 @@
 """Sign up, sign in, sign out, profile and password."""
 from __future__ import annotations
 
-from flask import Blueprint, jsonify, session
+from decimal import Decimal
+
+from flask import Blueprint, current_app, jsonify, session
 from flask_login import current_user, login_user, logout_user
+from sqlalchemy import null
 
 from . import ApiError, db
-from .models import User
+from .models import User, utcnow
 from .serializers import user_json
 from .util import body, email, roles, text
 
@@ -40,7 +43,11 @@ def register():
     password = _password(data, "password")
     if User.query.filter_by(email=mail).first():
         raise ApiError(409, "An account with this email already exists.")
-    user = User(name=name, email=mail, phone=phone, city=city, role="customer")
+    # Self-registered customers start unapproved: they pay the registration fee
+    # and the admin confirms it (POST /customers/<id>/approval) before the portal opens.
+    fee = Decimal(str(current_app.config["REGISTRATION_FEE"]))
+    user = User(name=name, email=mail, phone=phone, city=city, role="customer", fee_amount=fee)
+    user.approved_at = null()  # an explicit NULL: plain None would fall back to the column default (approved)
     user.set_password(password)
     db.session.add(user)
     db.session.commit()
@@ -78,8 +85,20 @@ def me():
     return jsonify(user=user_json(current_user))
 
 
+@bp.post("/auth/fee-payment")
+@roles("customer", pending_ok=True)
+def fee_payment():
+    """The customer tells us how they paid the registration fee; the admin then confirms it."""
+    if current_user.approved:
+        raise ApiError(409, "Your account is already approved.")
+    current_user.fee_reference = text(body(), "reference", "Payment reference", required=True, max_len=120)
+    current_user.fee_submitted_at = utcnow()
+    db.session.commit()
+    return jsonify(user=user_json(current_user))
+
+
 @bp.patch("/auth/profile")
-@roles()
+@roles(pending_ok=True)
 def profile():
     data = body()
     if "name" in data:
@@ -93,7 +112,7 @@ def profile():
 
 
 @bp.post("/auth/password")
-@roles()
+@roles(pending_ok=True)
 def change_password():
     data = body()
     current = data.get("current")

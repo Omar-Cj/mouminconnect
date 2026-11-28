@@ -9,7 +9,17 @@ from sqlalchemy.orm import selectinload
 
 from . import ApiError, db
 from . import workflow as wf
-from .models import PROJECT_TYPES, TIMELINES, Company, Inquiry, ProgressUpdate
+from .models import (
+    FURNISHING,
+    KINDS,
+    LAND_USES,
+    PROJECT_TYPES,
+    RENT_PROPERTY_TYPES,
+    TIMELINES,
+    Company,
+    Inquiry,
+    ProgressUpdate,
+)
 from .serializers import inquiry_json
 from .util import body, boolean, choice, integer, num, roles, text
 
@@ -31,7 +41,12 @@ def scoped_query():
     if current_user.role == "customer":
         q = q.filter(Inquiry.customer_id == current_user.id)
     elif current_user.role == "company":
-        q = q.filter(Inquiry.company_id == current_user.company_id, Inquiry.company_id.isnot(None))
+        # Land and rent requests are never assigned; the kind filter is a second line of defence.
+        q = q.filter(
+            Inquiry.company_id == current_user.company_id,
+            Inquiry.company_id.isnot(None),
+            Inquiry.kind == "construction",
+        )
     return q
 
 
@@ -71,6 +86,10 @@ def get_inquiry(inquiry_id):
 
 
 def parse_new_inquiry(data: dict) -> dict:
+    """Validate a new request. Fields that do not belong to its kind are dropped (stored as null/false)."""
+    kind = data.get("kind")
+    kind = "construction" if kind is None else choice(data, "kind", KINDS)
+
     budget_min = num(data, "budgetMin", required=True, minimum=0, maximum=9_999_999_999)
     budget_max = num(data, "budgetMax", required=True, minimum=0, maximum=9_999_999_999)
     if budget_max <= 0:
@@ -86,21 +105,50 @@ def parse_new_inquiry(data: dict) -> dict:
             preferred = date.fromisoformat(start[:10])
         except ValueError:
             raise ApiError(400, "preferredStart must be a date (YYYY-MM-DD).") from None
-    return {
+    fields = {
+        "kind": kind,
         "title": text(data, "title", "Title", required=True, max_len=200),
-        "project_type": choice(data, "projectType", PROJECT_TYPES),
         "description": text(data, "description", "Description", required=True, max_len=10_000),
         "city": text(data, "city", "City", required=True, max_len=80),
         "district": text(data, "district", "District", max_len=120) or "",
-        "plot_size": num(data, "plotSize", minimum=0, maximum=10_000_000),
-        "floors": integer(data, "floors", minimum=0, maximum=200),
-        "has_land": boolean(data, "hasLand", False),
-        "has_design": boolean(data, "hasDesign", False),
         "budget_min": wf.to_decimal(budget_min, "budgetMin"),
         "budget_max": wf.to_decimal(budget_max, "budgetMax"),
         "timeline": choice(data, "timeline", TIMELINES),
         "preferred_start": preferred,
+        # Per-kind fields, filled in below; anything not set stays null/false.
+        "project_type": None,
+        "plot_size": None,
+        "floors": None,
+        "has_land": False,
+        "has_design": False,
+        "land_use": None,
+        "property_type": None,
+        "bedrooms": None,
+        "bathrooms": None,
+        "furnishing": None,
     }
+    if kind == "construction":
+        fields.update(
+            project_type=choice(data, "projectType", PROJECT_TYPES),
+            plot_size=num(data, "plotSize", minimum=0, maximum=10_000_000),
+            floors=integer(data, "floors", minimum=0, maximum=200),
+            has_land=boolean(data, "hasLand", False),
+            has_design=boolean(data, "hasDesign", False),
+        )
+    elif kind == "land":
+        fields.update(
+            land_use=choice(data, "landUse", LAND_USES),
+            plot_size=num(data, "plotSize", minimum=0, maximum=10_000_000),
+        )
+    else:  # rent
+        furnishing = data.get("furnishing")
+        fields.update(
+            property_type=choice(data, "propertyType", RENT_PROPERTY_TYPES),
+            bedrooms=integer(data, "bedrooms", required=True, minimum=1, maximum=20),
+            bathrooms=integer(data, "bathrooms", minimum=1, maximum=20),
+            furnishing="any" if furnishing in (None, "") else choice(data, "furnishing", FURNISHING),
+        )
+    return fields
 
 
 @bp.post("/inquiries")

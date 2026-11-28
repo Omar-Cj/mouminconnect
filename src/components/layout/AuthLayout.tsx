@@ -5,7 +5,7 @@ import villa from '@/assets/brand/villa-hero.jpg'
 import { Logo } from '@/components/brand/Logo'
 import { BRAND } from '@/lib/constants'
 
-const points = ['Vetted construction companies', 'A clear 3% service fee, no hidden costs', 'One point of contact for your whole project', 'Photo and video progress updates']
+const points = ['Vetted construction companies for your build', 'A clear 3% fee on construction, no hidden costs', 'Help finding land to buy or a house to rent', 'One point of contact from start to finish']
 
 export function AuthLayout({ title, subtitle, children, footer }: { title: string; subtitle: string; children: ReactNode; footer: ReactNode }) {
   return (

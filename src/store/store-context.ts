@@ -56,6 +56,10 @@ export interface StoreValue {
   logout: () => Promise<void>
   updateProfile: (patch: Partial<Pick<User, 'name' | 'phone' | 'city'>>) => Promise<User>
   changePassword: (current: string, next: string) => Promise<void>
+  /** Customer, before approval: report how the registration fee was paid. */
+  submitFeePayment: (reference: string) => Promise<User>
+  /** Re-read the signed-in user (e.g. to see whether the admin has approved the account). */
+  refreshUser: () => Promise<User | null>
 
   // inquiries — customer
   createInquiry: (input: NewInquiryInput) => Promise<Inquiry>
@@ -76,6 +80,10 @@ export interface StoreValue {
   decide: (id: string, action: DecisionAction, amount?: number, reason?: string) => Promise<Inquiry>
   postProgress: (id: string, input: ProgressInput) => Promise<Inquiry>
 
+  // customers — admin
+  /** Confirm (or withdraw) a customer's registration fee, which opens (or closes) the portal for them. */
+  setCustomerApproved: (id: string, approved: boolean) => Promise<CustomerRow>
+
   // companies — admin
   addCompany: (input: CompanyInput, login?: CompanyLoginInput) => Promise<Company>
   updateCompany: (id: string, patch: Partial<CompanyInput>) => Promise<Company>
@@ -92,6 +100,6 @@ export function useStore(): StoreValue {
 }
 
 export function useAuth() {
-  const { user, login, register, logout, updateProfile, changePassword } = useStore()
-  return { user, login, register, logout, updateProfile, changePassword }
+  const { user, login, register, logout, updateProfile, changePassword, submitFeePayment, refreshUser } = useStore()
+  return { user, login, register, logout, updateProfile, changePassword, submitFeePayment, refreshUser }
 }

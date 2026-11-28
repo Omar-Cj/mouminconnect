@@ -3,9 +3,9 @@ import { Link, useSearchParams } from 'react-router'
 import { ArrowRight, Inbox, MapPin, Wallet } from 'lucide-react'
 import { StatusBadge } from '@/components/ui/Badge'
 import { EmptyState, PageHeader } from '@/components/ui/Misc'
-import { ProjectTypeIcon } from '@/components/ui/ProjectTypeIcon'
+import { InquiryIcon } from '@/components/ui/ProjectTypeIcon'
 import { PageSpinner } from '@/components/inquiry/PageSpinner'
-import { PROJECT_TYPES } from '@/lib/constants'
+import { typeLabel } from '@/lib/inquiry'
 import { cx, fmtMoney, fmtRange, timeAgo } from '@/lib/format'
 import { useTitle } from '@/lib/hooks'
 import type { Inquiry, InquiryStatus } from '@/lib/types'
@@ -69,7 +69,7 @@ export default function CompanyInquiries() {
             <li key={i.id}>
               <Link to={`/company/inquiries/${i.id}`} className="card group flex items-start gap-4 p-5 transition hover:-translate-y-0.5 hover:shadow-lift">
                 <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-navy-50 text-navy-700">
-                  <ProjectTypeIcon type={i.projectType} className="size-5" />
+                  <InquiryIcon inquiry={i} className="size-5" />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-2">
@@ -78,7 +78,7 @@ export default function CompanyInquiries() {
                   </span>
                   <span className="mt-1 block truncate font-display text-base font-bold text-navy-900 group-hover:text-navy-700">{i.title}</span>
                   <span className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
-                    <span>{PROJECT_TYPES[i.projectType].label}</span>
+                    <span>{typeLabel(i)}</span>
                     <span className="inline-flex items-center gap-1">
                       <MapPin className="size-3.5" /> {i.district ? `${i.district}, ` : ''}
                       {i.city}

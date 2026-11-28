@@ -23,9 +23,42 @@ The contract between the Flask backend and the React frontend. The TypeScript sh
 
 - Customers never receive any company name, id, phone, email or slug, anywhere (including activity text, message `fromName` and progress `authorLabel` → "Your construction team"). MBC admin messages show `fromName` "Mumin Build Connect".
 - Companies never receive customer name, phone or email (activity/messages show "Client"). Admin shows as "Mumin Build Connect".
-- A company only sees inquiries whose current `companyId` is theirs, plus nothing else. Once unassigned (rejected/declined/re-mapped) the inquiry disappears from that company.
+- A company only sees construction inquiries whose current `companyId` is theirs, plus nothing else (land and rent requests never, see below). Once unassigned (rejected/declined/re-mapped) the inquiry disappears from that company.
 
-## Workflow
+## Request kinds
+
+Every `Inquiry` has a `kind`:
+
+| `kind` | What the customer wants | Handled by | `budgetMin` / `budgetMax` |
+| --- | --- | --- | --- |
+| `construction` (default) | build / renovate / design | company workflow below | project budget (USD) |
+| `land` | buy land | MBC admin directly | purchase price range (USD) |
+| `rent` | rent a house | MBC admin directly | rent range in USD **per month** |
+
+`land` and `rent` are the *direct* kinds: never assigned to a company, invisible to every company (`404`, never listed), no budget agreement, no progress updates, no commission (all commission fields stay `null`).
+
+### `POST /inquiries` body (`NewInquiryInput`)
+
+`kind` is optional and defaults to `construction`; any other value than the three kinds is `400`. Fields that do not belong to the kind are **ignored and stored as `null` / `false`**, whatever was sent (they are not validated either), so a stale frontend draft is harmless.
+
+| Field | construction | land | rent |
+| --- | --- | --- | --- |
+| `title` (≤ 200), `description` (≤ 10000), `city` (≤ 80), `timeline` | required | required | required |
+| `budgetMin`, `budgetMax` (≥ 0, max > 0, min ≤ max) | required | required | required |
+| `district` (≤ 120), `preferredStart` (`YYYY-MM-DD`; rent: move-in date) | optional | optional | optional |
+| `projectType` (`villa` `apartment` `commercial` `renovation` `design`) | required | `null` | `null` |
+| `plotSize` (0 – 10,000,000 m²) | optional | optional | `null` |
+| `floors` (integer 0 – 200) | optional | `null` | `null` |
+| `hasLand`, `hasDesign` (boolean) | optional, default `false` | `false` | `false` |
+| `landUse` (`residential` `commercial` `agricultural` `mixed`) | `null` | required | `null` |
+| `propertyType` (`house` `villa` `apartment` `room`) | `null` | `null` | required |
+| `bedrooms` (integer 1 – 20) | `null` | `null` | required |
+| `bathrooms` (integer 1 – 20) | `null` | `null` | optional |
+| `furnishing` (`furnished` `unfurnished` `any`) | `null` | `null` | optional, default `any` (also for `null` / `""`) |
+
+The `Inquiry` JSON returns `kind`, `landUse`, `propertyType`, `bedrooms`, `bathrooms` and `furnishing` for every role.
+
+## Workflow (construction)
 
 ```
 submitted ─review→ under_review ─assign→ assigned
@@ -44,15 +77,39 @@ completed | cancelled ─admin reopen→ under_review   (clears company and budg
 - Approval (directly or by customer accept) sets `approvedBudget`, `approvedAt`, and computes commission with `Decimal`, `ROUND_HALF_UP` to cents: `customerCommission = approvedBudget × CUSTOMER_COMMISSION_RATE`, `companyCommission = approvedBudget × COMPANY_COMMISSION_RATE` (defaults 0.03). Rates are stored on the inquiry.
 - Progress updates allowed only for the assigned company in `approved` or `in_progress`.
 
+## Workflow (land and rent)
+
+```
+submitted ─admin review→ under_review ─admin complete→ completed
+submitted | under_review ─cancel (customer or admin)→ cancelled
+completed | cancelled ─admin reopen→ under_review
+```
+
+- `complete` is only allowed from `under_review` (`409` from `submitted`).
+- Messages: customer channel only. An admin message with `channel: "company"` → `409`.
+- Refused with `409 {"error": "This is not available for land and rental requests."}`: `assign`, `budget-response`, `commission-paid`, and admin messages on the company channel. `decision` and `progress` are refused the same way in the workflow layer, but a company cannot reach a direct request at all, so over HTTP it gets `404` first.
+- Activity text speaks of a "Request" (`Request submitted`, `Request is under review`, `Request completed`, `Request reopened for review`, `Request cancelled by …`), never of a project, builder or budget.
+
+## Registration fee
+A customer who signs up through `POST /auth/register` owes a one-off service fee (`REGISTRATION_FEE`, default 75 USD) and starts with `approved: false`. Until the admin approves the account, every endpoint answers `403 {"error": "Your account is waiting for approval. ..."}` except `GET /auth/me`, `POST /auth/logout`, `PATCH /auth/profile`, `POST /auth/password` and `POST /auth/fee-payment`.
+
+1. The customer pays outside the platform and sends the reference with `POST /auth/fee-payment`.
+2. The admin checks the payment and calls `POST /customers/<id>/approval` with `{approved: true}`. `{approved: false}` closes the portal again.
+
+Admin `GET /stats` totals include `registrationFees` (USD from approved customers) and the counts `registrationFeesPaid`, `registrationFeesToConfirm`, `registrationFeesUnpaid`.
+
+`User` and `CustomerRow` both carry `approved`, `approvedAt`, `feeAmount`, `feeReference`, `feeSubmittedAt`. Admin and company users, and accounts that existed before the fee, are always approved (`feeAmount` is null for them).
+
 ## Endpoints
 
 ### Auth
 | Method & path | Who | Body | Response |
 | --- | --- | --- | --- |
-| `POST /auth/register` | guest | `{name, email, phone, city, password}` (password ≥ 8) | `201 {user: User}` (signed in) |
+| `POST /auth/register` | guest | `{name, email, phone, city, password}` (password ≥ 8) | `201 {user: User}` (signed in, `approved: false`; see Registration fee) |
 | `POST /auth/login` | guest | `{email, password}` | `{user: User}` |
 | `POST /auth/logout` | any | – | `204` |
 | `GET /auth/me` | any | – | `{user: User \| null}` (200 even when signed out) |
+| `POST /auth/fee-payment` | customer, not yet approved | `{reference}` (≤ 120) | `{user: User}`; `409` once approved |
 | `PATCH /auth/profile` | signed in | `{name?, phone?, city?}` | `{user: User}` |
 | `POST /auth/password` | signed in | `{current, next}` | `204`, `400 {"error":"Your current password is incorrect."}` |
 
@@ -90,8 +147,9 @@ completed | cancelled ─admin reopen→ under_review   (clears company and budg
 ### Other
 | Method & path | Who | Response |
 | --- | --- | --- |
-| `GET /customers` | admin | `{customers: CustomerRow[]}` |
-| `GET /stats` | signed in | `Stats` for the caller's role |
+| `GET /customers` | admin | `{customers: CustomerRow[]}` (each row carries the approval fields below) |
+| `POST /customers/<id>/approval` | admin | body `{approved: bool}` → `{customer: CustomerRow}`. Confirms (or withdraws) the registration fee |
+| `GET /stats` | signed in | `Stats` for the caller's role. Admin: `byKind` = `[{kind, count}]` for `construction`, `land`, `rent` in that order (zeros included); `byProjectType` counts construction inquiries only |
 | `POST /contact` | anyone | `{name, email, phone, message}` → `201` |
 | `GET /contact` | admin | `{messages: ContactMessage[]}` |
 | `GET /health` | anyone | `{ok: true}` |
@@ -106,4 +164,4 @@ Wipes and reloads demo rows. Passwords:
 | Customer | `amina@example.com` | `Demo@123` |
 | Company (Daryeel) | `daryeel@company.example` | `Company@123` |
 
-Every seeded company gets a login `<first word of slug>@company.example` / `Company@123`. Seeded inquiries cover every status and are spread over the last 9 months, so charts have data.
+Every seeded company gets a login `<first word of slug>@company.example` / `Company@123`. Seeded inquiries cover every status and are spread over the last 9 months, so charts have data. Four of them are direct requests (two `land`, two `rent`) in `submitted`, `under_review`, `completed` and `cancelled`.

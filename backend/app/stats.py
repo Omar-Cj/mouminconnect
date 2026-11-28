@@ -7,7 +7,7 @@ from decimal import Decimal
 from flask import Blueprint, jsonify
 from flask_login import current_user
 
-from .models import PROJECT_TYPES, STATUSES, Assignment, Company, Inquiry, User, utcnow
+from .models import KINDS, PROJECT_TYPES, STATUSES, Assignment, Company, Inquiry, User, utcnow
 from .serializers import money
 from .util import roles
 
@@ -74,6 +74,9 @@ def admin_stats() -> dict:
     for row in monthly.values():
         for key in ("approvedValue", "customerCommission", "companyCommission"):
             row[key] = money(row[key])
+    # Registration fees: counted as collected once the admin has approved the customer.
+    fee_payers = User.query.filter(User.role == "customer", User.fee_amount.isnot(None)).all()
+    fees_collected = sum((D(u.fee_amount) for u in fee_payers if u.approved_at is not None), Decimal(0))
     return {
         "role": "admin",
         "totals": {
@@ -86,13 +89,20 @@ def admin_stats() -> dict:
             "commissionEarned": money(earned),
             "commissionCollected": money(collected),
             "commissionOutstanding": money(earned - collected),
+            "registrationFees": money(fees_collected),
+            "registrationFeesPaid": sum(1 for u in fee_payers if u.approved_at is not None),
+            "registrationFeesToConfirm": sum(1 for u in fee_payers if u.approved_at is None and u.fee_reference),
+            "registrationFeesUnpaid": sum(1 for u in fee_payers if u.approved_at is None and not u.fee_reference),
             "customers": User.query.filter_by(role="customer").count(),
             "companies": Company.query.count(),
             "activeCompanies": Company.query.filter_by(active=True).count(),
         },
         "byStatus": status,
+        "byKind": [{"kind": k, "count": sum(1 for i in items if i.kind == k)} for k in KINDS],
+        # Construction only: land and rent requests have no project type.
         "byProjectType": [
-            {"projectType": t, "count": sum(1 for i in items if i.project_type == t)} for t in PROJECT_TYPES
+            {"projectType": t, "count": sum(1 for i in items if i.kind == "construction" and i.project_type == t)}
+            for t in PROJECT_TYPES
         ],
         "monthly": [monthly[m] for m in months],
     }

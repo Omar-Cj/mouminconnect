@@ -17,8 +17,8 @@ export function HowWeWork({ showHeader = true, className }: { showHeader?: boole
           {showHeader && (
             <>
               <p className="eyebrow">Habka shaqada</p>
-              <h2 className="section-title">How we work, step by step</h2>
-              <p className="section-lead">A clear, organised process from the first conversation to the finished build.</p>
+              <h2 className="section-title">How a construction project works, step by step</h2>
+              <p className="section-lead">A clear, organised process from the first conversation to the finished build. Land and rent requests are simpler: our team looks for options and replies in your request’s messages.</p>
             </>
           )}
           <div className="relative mt-8 overflow-hidden rounded-3xl shadow-lift">

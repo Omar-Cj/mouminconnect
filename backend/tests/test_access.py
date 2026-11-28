@@ -7,7 +7,8 @@ COMPANY_SECRETS = ["Daryeel", "daryeel", "info@daryeel.example", "+252 400", "Sa
 CUSTOMER_SECRETS = ["Amina", "Warsame", "amina@test.example", "+252 63 512 3456"]
 
 INQUIRY_KEYS = set(
-    """id ref title projectType description city district plotSize floors hasLand hasDesign budgetMin budgetMax
+    """id ref kind title projectType description city district plotSize floors hasLand hasDesign landUse propertyType
+    bedrooms bathrooms furnishing budgetMin budgetMax
     timeline preferredStart status proposedBudget proposedReason approvedBudget approvedAt customerCommission
     customerCommissionRate customerCommissionPaidAt companyCommission companyCommissionRate companyCommissionPaidAt
     totalCommission customerId customer companyId company assignments notes excludedCompanyIds createdAt updatedAt

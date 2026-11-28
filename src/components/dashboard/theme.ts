@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { InquiryStatus, ProjectType } from '@/lib/types'
+import type { InquiryStatus, ProjectType, RequestKind } from '@/lib/types'
 
 /**
  * Chart colours, mapped from the brand tokens in src/index.css (navy-500,
@@ -34,6 +34,16 @@ export const PROJECT_TYPE_COLOR: Record<ProjectType, string> = {
   commercial: C.violet,
   renovation: C.teal,
   design: C.terracotta,
+}
+
+/**
+ * Colour per request kind (construction / land / rent). Validated as a 3-slot
+ * ring on white: all checks pass, including 3:1 contrast, so no gold here.
+ */
+export const KIND_COLOR: Record<RequestKind, string> = {
+  construction: C.navy,
+  land: C.terracotta,
+  rent: C.teal,
 }
 
 /** Workflow order for the funnel (cancelled is shown separately, last). */

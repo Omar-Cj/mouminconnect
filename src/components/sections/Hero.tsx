@@ -24,7 +24,7 @@ export function Hero() {
             Your trusted bridge to a <span className="gold-text">better home.</span>
           </h1>
           <p className="mt-6 max-w-xl text-lg leading-relaxed text-slate-600">
-            Tell us what you want to build. We match you with a vetted construction company, agree the budget on your behalf and keep you updated with photos and videos as your project is built. No surprises, no false promises.
+            Tell us what you want to build. We match you with a vetted construction company, agree the budget on your behalf and keep you updated with photos and videos as your project is built. Looking for land to buy or a house to rent? Our team can help with that too. No surprises, no false promises.
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <ButtonLink to={startTo} variant="gold" size="lg">
@@ -37,7 +37,7 @@ export function Hero() {
           <dl className="mt-10 grid max-w-lg grid-cols-3 divide-x divide-slate-200">
             {[
               { v: '1', l: 'Point of contact' },
-              { v: '3%', l: 'Clear service fee' },
+              { v: '3%', l: 'Fee on construction' },
               { v: '0', l: 'Hidden fees' },
             ].map((s) => (
               <div key={s.l} className="px-4 first:pl-0">

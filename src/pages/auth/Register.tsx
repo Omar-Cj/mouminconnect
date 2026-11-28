@@ -1,16 +1,25 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Eye, EyeOff, Lock, Mail, Phone, UserRound, UserPlus } from 'lucide-react'
 import { AuthLayout } from '@/components/layout/AuthLayout'
 import { Button } from '@/components/ui/Button'
 import { Checkbox, Input, Select } from '@/components/ui/Field'
 import { errorMessage } from '@/lib/api'
 import { passwordStrength } from '@/lib/auth'
-import { CITIES } from '@/lib/constants'
-import { cx, isEmail } from '@/lib/format'
+import { CITIES, KIND_PARAM, REGISTRATION_FEE } from '@/lib/constants'
+import { cx, fmtMoney, isEmail } from '@/lib/format'
 import { useTitle } from '@/lib/hooks'
+import { parseKind } from '@/lib/inquiry'
+import type { RequestKind } from '@/lib/types'
 import { useAuth } from '@/store/store-context'
 import { useToast } from '@/store/toast-context'
+
+const SUBTITLES: Record<RequestKind | 'none', string> = {
+  construction: 'It takes a minute. Then tell us what you want to build.',
+  land: 'It takes a minute. Then tell us the area, size and price of the land you are looking for.',
+  rent: 'It takes a minute. Then tell us the area, number of rooms and monthly rent you have in mind.',
+  none: 'It takes a minute. Then tell us what you need: to build, to buy land or to rent a house.',
+}
 
 type Form = { name: string; email: string; phone: string; city: string; password: string; confirm: string; agree: boolean }
 
@@ -19,6 +28,9 @@ export default function Register() {
   const { register } = useAuth()
   const { toast } = useToast()
   const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const kind = parseKind(params.get(KIND_PARAM))
+  const wizard = kind ? `/app/inquiries/new?${KIND_PARAM}=${kind}` : '/app/inquiries/new'
   const [form, setForm] = useState<Form>({ name: '', email: '', phone: '', city: 'Hargeisa', password: '', confirm: '', agree: false })
   const [errors, setErrors] = useState<Partial<Record<keyof Form, string>>>({})
   const [serverError, setServerError] = useState<string | null>(null)
@@ -49,18 +61,18 @@ export default function Register() {
     } finally {
       setBusy(false)
     }
-    toast({ kind: 'success', title: 'Account created', description: 'Welcome to Mumin Build Connect. Let’s set up your first inquiry.' })
-    navigate('/app/inquiries/new', { replace: true })
+    toast({ kind: 'success', title: 'Account created', description: `Welcome to Mumin Build Connect. Pay the ${fmtMoney(REGISTRATION_FEE)} service fee to activate your account.` })
+    navigate(wizard, { replace: true })
   }
 
   return (
     <AuthLayout
       title="Create your account"
-      subtitle="It takes a minute. Then tell us what you want to build."
+      subtitle={SUBTITLES[kind ?? 'none']}
       footer={
         <>
           Already have an account?{' '}
-          <Link to="/login" className="font-semibold text-navy-800 hover:underline">
+          <Link to="/login" state={kind ? { from: wizard } : undefined} className="font-semibold text-navy-800 hover:underline">
             Log in
           </Link>
         </>
@@ -113,8 +125,11 @@ export default function Register() {
           onChange={(e) => update('agree', e.target.checked)}
           error={errors.agree}
           label="I understand that Mumin Build Connect is an intermediary, not a contractor."
-          description="Technical responsibility for any project lies with the construction company carrying out the work."
+          description="Technical responsibility for any construction project lies with the construction company carrying out the work."
         />
+        <p className="rounded-xl border border-gold-200 bg-gold-50 px-3.5 py-2.5 text-sm text-slate-700">
+          Registration has a one-off <span className="font-semibold text-navy-900">{fmtMoney(REGISTRATION_FEE)} service fee</span>. After you create your account we show you how to pay; your account opens once we confirm the payment.
+        </p>
         {serverError && (
           <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm font-medium text-red-700">
             {serverError}
