@@ -181,7 +181,7 @@ export default function AdminDashboard() {
           )}
         </ChartCard>
 
-        <ChartCard className="xl:col-span-5" title="Commission per month" description="3% from the customer + 3% from the company on each approved budget.">
+        <ChartCard className="xl:col-span-5" title="Commission per month" description="Construction commission from customers and companies, plus land and rent service fees.">
           {busy ? <ChartSkeleton height={260} /> : <CommissionBarChart data={monthly} />}
         </ChartCard>
 

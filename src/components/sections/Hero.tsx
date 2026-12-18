@@ -2,11 +2,13 @@ import { ArrowRight, BadgeCheck, CheckCircle2, MapPin, ShieldCheck } from 'lucid
 import villa from '@/assets/brand/villa-hero.jpg'
 import { ButtonLink } from '@/components/ui/Button'
 import { BRAND } from '@/lib/constants'
+import { fmtPct } from '@/lib/format'
 import { homeFor } from '@/lib/routes'
-import { useAuth } from '@/store/store-context'
+import { useAuth, useFees } from '@/store/store-context'
 
 export function Hero() {
   const { user } = useAuth()
+  const { customerCommissionRate } = useFees()
   const startTo = user ? (user.role === 'customer' ? '/app/inquiries/new' : homeFor(user.role)) : '/register'
 
   return (
@@ -37,7 +39,7 @@ export function Hero() {
           <dl className="mt-10 grid max-w-lg grid-cols-3 divide-x divide-slate-200">
             {[
               { v: '1', l: 'Point of contact' },
-              { v: '3%', l: 'Fee on construction' },
+              { v: fmtPct(customerCommissionRate), l: 'Fee on construction' },
               { v: '0', l: 'Hidden fees' },
             ].map((s) => (
               <div key={s.l} className="px-4 first:pl-0">

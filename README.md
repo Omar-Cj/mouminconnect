@@ -37,13 +37,12 @@ Checks: `npm run lint`, `npm run build`, and `backend/.venv/bin/pytest` (uses th
 | Customer | `amina@example.com` (also yusuf, hodan, faisal, sahra `@example.com`) | `Demo@123` |
 | Company | `daryeel@company.example` (every company: `<first word of name>@company.example`) | `Company@123` |
 
-The login page has one-click buttons for the three main demo accounts.
 
 ## How it works
 
 **Inquiry workflow:** Submitted → Under review → Builder reviewing (mapped to a company) → Budget agreed → In progress → Completed. If the company proposes an amount outside the customer's range, the customer must accept or decline it. A rejection or a decline sends the inquiry back to the admin to map to another company, and that company is excluded.
 
-**Commission:** set when the budget is approved: customer fee = 3% and company fee = 3% of the approved budget. Rates come from `CUSTOMER_COMMISSION_RATE` / `COMPANY_COMMISSION_RATE` in `backend/.env` and are stored on each inquiry. The admin marks each side as paid.
+**Commission:** set when the budget is approved: customer fee = 3% and company fee = 3% of the approved budget. The admin sets the rates, the land commission, the fixed rent service fee and the registration fee under **Admin > Commission & fees** (the values in `backend/.env` are only the starting defaults). The rate used is stored on each inquiry. The admin marks each side as paid.
 
 **Anonymity:** enforced by the API, not just the UI. Customers never receive any company identity, and companies never receive customer contact details. Customer and company each message only the MBC admin.
 

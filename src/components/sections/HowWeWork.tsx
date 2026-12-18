@@ -1,15 +1,19 @@
 import planning from '@/assets/brand/planning.jpg'
-import { cx } from '@/lib/format'
+import { cx, fmtPct } from '@/lib/format'
+import { useFees } from '@/store/store-context'
 
 const STEPS = [
   { title: 'Understanding the needs', so: 'Fahamka baahida', text: 'We register what you want to build: the location, your budget and the type of project.' },
   { title: 'Matching a vetted builder', so: 'Xulashada shirkadda', text: 'We choose a vetted construction company for your project, considering its services, capacity and track record.' },
   { title: 'Agreeing the budget', so: 'Heshiiska miisaaniyadda', text: 'The builder reviews your project and confirms a budget. If it differs from your range, you decide whether to accept it.' },
   { title: 'Building with progress updates', so: 'Dhismaha iyo warbixinta', text: 'Once the budget is agreed, work starts and you follow every stage with photos and videos in your dashboard.' },
-  { title: 'A clear service fee', so: 'Commission-ka', text: 'Our service fee is 3% of the agreed budget, shown to you before work begins. No hidden costs.' },
 ]
 
+const feeStep = (pct: string) => ({ title: 'A clear service fee', so: 'Commission-ka', text: `Our service fee is ${pct} of the agreed budget, shown to you before work begins. No hidden costs.` })
+
 export function HowWeWork({ showHeader = true, className }: { showHeader?: boolean; className?: string }) {
+  const { customerCommissionRate } = useFees()
+  const steps = [...STEPS, feeStep(fmtPct(customerCommissionRate))]
   return (
     <section className={cx('bg-slate-50', className)}>
       <div className="container-x grid items-center gap-12 py-20 lg:grid-cols-12">
@@ -30,7 +34,7 @@ export function HowWeWork({ showHeader = true, className }: { showHeader?: boole
           </div>
         </div>
         <ol className="space-y-3 lg:col-span-7">
-          {STEPS.map((s, i) => (
+          {steps.map((s, i) => (
             <li key={s.title} className="card flex gap-5 p-5 transition hover:shadow-lift">
               <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-gold-500 font-display text-lg font-black text-navy-950 shadow-sm">{i + 1}</span>
               <div>

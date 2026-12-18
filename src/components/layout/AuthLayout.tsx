@@ -4,10 +4,18 @@ import { ArrowLeft, CheckCircle2 } from 'lucide-react'
 import villa from '@/assets/brand/villa-hero.jpg'
 import { Logo } from '@/components/brand/Logo'
 import { BRAND } from '@/lib/constants'
+import { fmtPct } from '@/lib/format'
+import { useFees } from '@/store/store-context'
 
-const points = ['Vetted construction companies for your build', 'A clear 3% fee on construction, no hidden costs', 'Help finding land to buy or a house to rent', 'One point of contact from start to finish']
 
 export function AuthLayout({ title, subtitle, children, footer }: { title: string; subtitle: string; children: ReactNode; footer: ReactNode }) {
+  const { customerCommissionRate } = useFees()
+  const points = [
+    'Vetted construction companies for your build',
+    `A clear ${fmtPct(customerCommissionRate)} fee on construction, no hidden costs`,
+    'Help finding land to buy or a house to rent',
+    'One point of contact from start to finish',
+  ]
   return (
     <div className="grid min-h-screen lg:grid-cols-12">
       <aside className="relative hidden overflow-hidden bg-navy-900 text-white lg:col-span-5 lg:flex lg:flex-col">

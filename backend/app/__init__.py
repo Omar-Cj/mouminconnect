@@ -71,6 +71,9 @@ def create_app(config: dict | None = None) -> Flask:
         CUSTOMER_COMMISSION_RATE=os.environ.get("CUSTOMER_COMMISSION_RATE", "0.03"),
         COMPANY_COMMISSION_RATE=os.environ.get("COMPANY_COMMISSION_RATE", "0.03"),
         REGISTRATION_FEE=os.environ.get("REGISTRATION_FEE", "75"),
+        # Land commission (rate on the purchase price) and the fixed rent service fee: 0 = no charge.
+        LAND_COMMISSION_RATE=os.environ.get("LAND_COMMISSION_RATE", "0"),
+        RENT_SERVICE_FEE=os.environ.get("RENT_SERVICE_FEE", "0"),
         MAX_CONTENT_LENGTH=200 * 1024 * 1024,
         MAX_FORM_MEMORY_SIZE=1024 * 1024,
         SESSION_COOKIE_HTTPONLY=True,
@@ -101,9 +104,10 @@ def create_app(config: dict | None = None) -> Flask:
     from .inquiries import bp as inquiries_bp
     from .misc import bp as misc_bp
     from .progress import bp as progress_bp
+    from .settings import bp as settings_bp
     from .stats import bp as stats_bp
 
-    for bp in (auth_bp, inquiries_bp, companies_bp, progress_bp, stats_bp, misc_bp):
+    for bp in (auth_bp, inquiries_bp, companies_bp, progress_bp, stats_bp, misc_bp, settings_bp):
         app.register_blueprint(bp, url_prefix="/api")
 
     from .seed import register_cli

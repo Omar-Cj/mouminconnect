@@ -13,6 +13,11 @@ export function fmtMoneyExact(n: number): string {
   return moneyCents.format(n)
 }
 
+/** A rate as a percentage: 0.03 -> "3%", 0.025 -> "2.5%". */
+export function fmtPct(rate: number): string {
+  return `${Number((rate * 100).toFixed(2))}%`
+}
+
 export function fmtBytes(n: number): string {
   if (n < 1024) return `${n} B`
   if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`

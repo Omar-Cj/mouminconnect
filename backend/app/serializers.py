@@ -266,6 +266,8 @@ def inquiry_json(inq: Inquiry, viewer: User) -> dict:
         "companyCommissionRate": rate(inq.company_commission_rate) if sees_company_fee else None,
         "companyCommissionPaidAt": iso(inq.company_commission_paid_at) if sees_company_fee else None,
         "totalCommission": total,
+        "dealAmount": money(inq.deal_amount) if sees_customer_fee else None,
+        "feeChargedAt": iso(inq.fee_charged_at) if sees_customer_fee else None,
         "customerId": inq.customer_id if is_admin else None,
         "customer": customer,
         "companyId": inq.company_id if is_admin else None,

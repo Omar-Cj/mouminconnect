@@ -4,7 +4,7 @@ import { DashboardHeader, ErrorPanel, KpiCard, ListSkeleton } from '@/components
 import { StatusBadge } from '@/components/ui/Badge'
 import { ButtonLink } from '@/components/ui/Button'
 import { InquiryIcon, KindIcon } from '@/components/ui/ProjectTypeIcon'
-import { COMMISSION_RATE, KIND_PARAM, REQUEST_KINDS, REQUEST_KIND_LIST, STATUS } from '@/lib/constants'
+import { KIND_PARAM, REQUEST_KINDS, REQUEST_KIND_LIST, STATUS } from '@/lib/constants'
 import { budgetLabel, fmtBudget, isDirect, progressPct, statusHint, typeLabel } from '@/lib/inquiry'
 import { cx, fmtMoney, timeAgo } from '@/lib/format'
 import { useTitle } from '@/lib/hooks'
@@ -178,7 +178,7 @@ export default function CustomerDashboard() {
           value={fmtMoney(t?.feesDue ?? 0)}
           icon={<HandCoins />}
           tone="slate"
-          hint={`${Math.round(COMMISSION_RATE * 100)}% of each approved budget`}
+          hint="Service fees still to pay"
         />
       </div>
 

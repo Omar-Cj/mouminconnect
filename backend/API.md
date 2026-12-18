@@ -16,7 +16,7 @@ The contract between the Flask backend and the React frontend. The TypeScript sh
 | Field group | customer | company | admin |
 | --- | --- | --- | --- |
 | Project fields, status, budgets, `activity`, `progress` | yes | yes | yes |
-| `customerCommission*` | yes | null | yes |
+| `customerCommission*`, `dealAmount`, `feeChargedAt` | yes | null | yes |
 | `companyCommission*` | null | yes | yes |
 | `totalCommission`, `customerId`, `customer`, `companyId`, `company`, `assignments`, `notes`, `excludedCompanyIds`, `activity[].detail` | null / `[]` | null / `[]` | yes |
 | `messages` | channel `customer` | channel `company` | both |
@@ -35,7 +35,7 @@ Every `Inquiry` has a `kind`:
 | `land` | buy land | MBC admin directly | purchase price range (USD) |
 | `rent` | rent a house | MBC admin directly | rent range in USD **per month** |
 
-`land` and `rent` are the *direct* kinds: never assigned to a company, invisible to every company (`404`, never listed), no budget agreement, no progress updates, no commission (all commission fields stay `null`).
+`land` and `rent` are the *direct* kinds: never assigned to a company, invisible to every company (`404`, never listed), no budget agreement, no progress updates. Their service fee is charged to the customer on completion (see Commission and service fees); `companyCommission*`, `approvedBudget` and `approvedAt` stay `null`.
 
 ### `POST /inquiries` body (`NewInquiryInput`)
 
@@ -74,7 +74,7 @@ completed | cancelled ─admin reopen→ under_review   (clears company and budg
 ```
 
 - `assign` is allowed from `submitted`, `under_review` or `assigned` (re-map). Re-mapping an `assigned` inquiry marks the open assignment `withdrawn`. Assigning a company in `excludedCompanyIds`, an inactive company, or a company without a login → `409`.
-- Approval (directly or by customer accept) sets `approvedBudget`, `approvedAt`, and computes commission with `Decimal`, `ROUND_HALF_UP` to cents: `customerCommission = approvedBudget × CUSTOMER_COMMISSION_RATE`, `companyCommission = approvedBudget × COMPANY_COMMISSION_RATE` (defaults 0.03). Rates are stored on the inquiry.
+- Approval (directly or by customer accept) sets `approvedBudget`, `approvedAt`, and computes commission with `Decimal`, `ROUND_HALF_UP` to cents: `customerCommission = approvedBudget × customerCommissionRate`, `companyCommission = approvedBudget × companyCommissionRate`, using the rates configured at that moment (see Commission and service fees). Rates are stored on the inquiry.
 - Progress updates allowed only for the assigned company in `approved` or `in_progress`.
 
 ## Workflow (land and rent)
@@ -87,11 +87,38 @@ completed | cancelled ─admin reopen→ under_review
 
 - `complete` is only allowed from `under_review` (`409` from `submitted`).
 - Messages: customer channel only. An admin message with `channel: "company"` → `409`.
-- Refused with `409 {"error": "This is not available for land and rental requests."}`: `assign`, `budget-response`, `commission-paid`, and admin messages on the company channel. `decision` and `progress` are refused the same way in the workflow layer, but a company cannot reach a direct request at all, so over HTTP it gets `404` first.
+- `complete` charges the service fee (see Commission and service fees). A land request takes `amount`, the agreed purchase price.
+- Refused with `409 {"error": "This is not available for land and rental requests."}`: `assign`, `budget-response`, `commission-paid` with `side: "company"`, and admin messages on the company channel. `commission-paid` with `side: "customer"` works once a fee has been charged; before that it is `409 {"error": "There is no service fee on this request."}`. `decision` and `progress` are refused the same way in the workflow layer, but a company cannot reach a direct request at all, so over HTTP it gets `404` first.
 - Activity text speaks of a "Request" (`Request submitted`, `Request is under review`, `Request completed`, `Request reopened for review`, `Request cancelled by …`), never of a project, builder or budget.
 
+## Commission and service fees
+
+The admin configures what MBC charges (`FeeSettings` in `types.ts`). Rates are fractions (`0.03` = 3%, kept to 4 decimals), fees are USD.
+
+| Field | Applies to | Default (from `.env`) |
+| --- | --- | --- |
+| `customerCommissionRate` | construction: share of the approved budget, paid by the customer | `CUSTOMER_COMMISSION_RATE` = 0.03 |
+| `companyCommissionRate` | construction: share of the approved budget, paid by the company | `COMPANY_COMMISSION_RATE` = 0.03 |
+| `landCommissionRate` | land: share of the purchase price, paid by the customer | `LAND_COMMISSION_RATE` = 0 |
+| `rentServiceFee` | rent: fixed price, paid by the customer | `RENT_SERVICE_FEE` = 0 |
+| `registrationFee` | one-off fee for a new customer | `REGISTRATION_FEE` = 75 |
+
+- Values are stored in the `settings` table; a value never saved falls back to the `.env` default. `0` means nothing is charged.
+- A change only affects what is charged afterwards: approved inquiries, completed requests and registered customers keep the rate / amount stored on them.
+- **Land**: `POST /inquiries/:id/complete` takes `amount` (purchase price, > 0). It is required while `landCommissionRate > 0` (`400` otherwise) and sets `dealAmount`, `customerCommission = amount × landCommissionRate`, `customerCommissionRate` and `feeChargedAt`.
+- **Rent**: `complete` sets `customerCommission = rentServiceFee` (`customerCommissionRate` stays `null`) and `feeChargedAt`.
+- The fee is logged for the customer as activity `MBC service fee: $…` and the admin marks it paid with `commission-paid` (`side: "customer"`).
+- `reopen` drops a fee that is still unpaid (it is charged again, at the current settings, on the next `complete`); a fee already paid is kept and never charged twice.
+- With `registrationFee` at 0, `POST /auth/register` creates an approved account (`feeAmount: null`).
+- Stats: land and rent fees count in the admin's `commissionEarned` / `commissionCollected` / `commissionOutstanding` and in `monthly[].customerCommission` (month of `feeChargedAt`), and in the customer's `feesDue`. They do not count as approved budgets.
+
+| Method & path | Who | Body | Response |
+| --- | --- | --- | --- |
+| `GET /fees` | anyone | – | `{fees: FeeSettings}`; `companyCommissionRate` is `null` unless the caller is admin or company |
+| `PATCH /settings/fees` | admin | any subset of `FeeSettings` (rates 0 – 1, fees 0 – 1,000,000) | `{fees: FeeSettings}`; `400` on an invalid value or an empty body |
+
 ## Registration fee
-A customer who signs up through `POST /auth/register` owes a one-off service fee (`REGISTRATION_FEE`, default 75 USD) and starts with `approved: false`. Until the admin approves the account, every endpoint answers `403 {"error": "Your account is waiting for approval. ..."}` except `GET /auth/me`, `POST /auth/logout`, `PATCH /auth/profile`, `POST /auth/password` and `POST /auth/fee-payment`.
+A customer who signs up through `POST /auth/register` owes a one-off service fee (`registrationFee`, default 75 USD) and starts with `approved: false`. Until the admin approves the account, every endpoint answers `403 {"error": "Your account is waiting for approval. ..."}` except `GET /auth/me`, `POST /auth/logout`, `PATCH /auth/profile`, `POST /auth/password` and `POST /auth/fee-payment`.
 
 1. The customer pays outside the platform and sends the reference with `POST /auth/fee-payment`.
 2. The admin checks the payment and calls `POST /customers/<id>/approval` with `{approved: true}`. `{approved: false}` closes the portal again.
@@ -124,7 +151,7 @@ Admin `GET /stats` totals include `registrationFees` (USD from approved customer
 | `POST /inquiries/:id/messages` | all | `{text}` | `{inquiry}`; admin must add `channel: "customer" \| "company"` |
 | `POST /inquiries/:id/review` | admin | – | `{inquiry}` |
 | `POST /inquiries/:id/assign` | admin | `{companyId, messageToCustomer?, messageToCompany?}` | `{inquiry}` |
-| `POST /inquiries/:id/complete` | admin | `{note?}` | `{inquiry}` |
+| `POST /inquiries/:id/complete` | admin | `{note?, amount?}` (`amount`: purchase price of a land request) | `{inquiry}` |
 | `POST /inquiries/:id/reopen` | admin | `{note?}` | `{inquiry}` |
 | `POST /inquiries/:id/notes` | admin | `{text}` | `{inquiry}` |
 | `POST /inquiries/:id/commission-paid` | admin | `{side: "customer" \| "company", paid: boolean}` | `{inquiry}` |

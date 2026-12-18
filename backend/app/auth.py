@@ -1,14 +1,13 @@
 """Sign up, sign in, sign out, profile and password."""
 from __future__ import annotations
 
-from decimal import Decimal
-
-from flask import Blueprint, current_app, jsonify, session
+from flask import Blueprint, jsonify, session
 from flask_login import current_user, login_user, logout_user
 from sqlalchemy import null
 
 from . import ApiError, db
 from .models import User, utcnow
+from .settings import get_fee
 from .serializers import user_json
 from .util import body, email, roles, text
 
@@ -45,9 +44,11 @@ def register():
         raise ApiError(409, "An account with this email already exists.")
     # Self-registered customers start unapproved: they pay the registration fee
     # and the admin confirms it (POST /customers/<id>/approval) before the portal opens.
-    fee = Decimal(str(current_app.config["REGISTRATION_FEE"]))
-    user = User(name=name, email=mail, phone=phone, city=city, role="customer", fee_amount=fee)
-    user.approved_at = null()  # an explicit NULL: plain None would fall back to the column default (approved)
+    # With the fee set to zero there is nothing to pay, so the account opens straight away.
+    fee = get_fee("registrationFee")
+    user = User(name=name, email=mail, phone=phone, city=city, role="customer", fee_amount=fee if fee > 0 else None)
+    if fee > 0:
+        user.approved_at = null()  # an explicit NULL: plain None would fall back to the column default (approved)
     user.set_password(password)
     db.session.add(user)
     db.session.commit()

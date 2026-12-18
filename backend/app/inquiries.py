@@ -224,7 +224,10 @@ def assign(inquiry_id):
 def complete(inquiry_id):
     data = body()
     inq = get_visible(inquiry_id, lock=True)
-    wf.complete(inq, current_user, text(data, "note", "Note", max_len=5000))
+    amount = data.get("amount")
+    if amount is not None:
+        amount = num(data, "amount", minimum=0, maximum=9_999_999_999)
+    wf.complete(inq, current_user, text(data, "note", "Note", max_len=5000), amount=amount)
     return respond(inq)
 
 

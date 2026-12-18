@@ -18,7 +18,7 @@ Rate = db.Numeric(6, 4)
 ROLES = ("customer", "admin", "company")
 # What the customer is asking for. "construction" runs the company workflow;
 # the DIRECT_KINDS are handled by the MBC admin: never assigned to a company,
-# no budget agreement, no commission.
+# no budget agreement. Their service fee (settings.py) is charged on completion.
 KINDS = ("construction", "land", "rent")
 DIRECT_KINDS = ("land", "rent")
 PROJECT_TYPES = ("villa", "apartment", "commercial", "renovation", "design")  # construction only
@@ -173,6 +173,12 @@ class Inquiry(db.Model):
     company_commission_rate = db.Column(Rate, nullable=True)
     company_commission_paid_at = db.Column(UTCDateTime, nullable=True)
 
+    # Land and rent only. Their fee to the customer is stored in customer_commission
+    # (land: deal_amount x rate, rent: a fixed fee with a NULL rate) when the request
+    # is completed; fee_charged_at is that moment. deal_amount is the land purchase price.
+    deal_amount = db.Column(Money, nullable=True)
+    fee_charged_at = db.Column(UTCDateTime, nullable=True)
+
     excluded_company_ids = db.Column(db.JSON, nullable=False, default=list)
 
     created_at = db.Column(UTCDateTime, nullable=False, default=utcnow, index=True)
@@ -308,3 +314,13 @@ class ContactMessage(db.Model):
     phone = db.Column(db.String(40), nullable=False, default="")
     message = db.Column(db.Text, nullable=False)
     at = db.Column(UTCDateTime, nullable=False, default=utcnow)
+
+
+class Setting(db.Model):
+    """Admin-editable configuration as key/value rows (see settings.py). A missing key means the default."""
+
+    __tablename__ = "settings"
+
+    key = db.Column(db.String(60), primary_key=True)
+    value = db.Column(db.String(255), nullable=False)
+    updated_at = db.Column(UTCDateTime, nullable=False, default=utcnow, onupdate=utcnow)

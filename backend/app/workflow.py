@@ -8,9 +8,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
-from flask import current_app
-
 from . import ApiError, db
+from . import settings
 from .models import DIRECT_KINDS, Activity, Assignment, Company, Inquiry, Message, Note, ProgressUpdate, User, utcnow
 
 CENT = Decimal("0.01")
@@ -32,7 +31,8 @@ TRANSITIONS: dict[str, tuple[tuple[str, ...], str | None]] = {
 }
 
 # Land and rent requests are handled by the MBC admin alone: no company, no budget
-# agreement, no progress updates, no commission. Any action missing here is refused.
+# agreement, no progress updates. Their service fee is charged to the customer when the
+# request is completed (see `_charge_direct_fee`). Any action missing here is refused.
 DIRECT_TRANSITIONS: dict[str, tuple[tuple[str, ...], str | None]] = {
     "review": (("submitted",), "under_review"),
     "complete": (("under_review",), "completed"),
@@ -100,8 +100,9 @@ def commission(amount: Decimal, rate: Decimal) -> Decimal:
 
 
 def configured_rates() -> tuple[Decimal, Decimal]:
-    cfg = current_app.config
-    return Decimal(str(cfg["CUSTOMER_COMMISSION_RATE"])), Decimal(str(cfg["COMPANY_COMMISSION_RATE"]))
+    """Construction commission rates (customer, company) as the admin configured them."""
+    fees = settings.get_fees()
+    return fees["customerCommissionRate"], fees["companyCommissionRate"]
 
 
 def fmt_money(d) -> str:
@@ -429,8 +430,51 @@ def cancel(inq: Inquiry, actor: User, reason: str | None = None, at: datetime | 
     touch(inq, at)
 
 
-def complete(inq: Inquiry, actor: User, note: str | None = None, at: datetime | None = None) -> None:
-    inq.status = ensure(inq, "complete")
+def _charge_direct_fee(inq: Inquiry, actor: User, amount, at: datetime) -> None:
+    """Charge the customer the configured fee for a land or rent request that is being completed.
+
+    Land: a commission on the purchase price (`amount`, required while the land rate is above zero).
+    Rent: a fixed service fee. A fee of zero charges nothing. A fee that was already paid
+    (request reopened and completed again) is left as it is.
+    """
+    fees = settings.get_fees()
+    price = None
+    if inq.kind == "land" and amount is not None:
+        price = to_decimal(amount, "The purchase price")
+        if price <= 0:
+            raise ApiError(400, "The purchase price must be greater than zero.")
+    if inq.customer_commission_paid_at is not None:
+        return
+    if inq.kind == "land":
+        rate = fees["landCommissionRate"]
+        if rate > 0 and price is None:
+            raise ApiError(400, "Enter the purchase price so the land commission can be calculated.")
+        inq.deal_amount = price
+        fee = commission(price, rate) if price is not None else Decimal(0)
+    else:
+        rate = None
+        fee = fees["rentServiceFee"]
+    if fee <= 0:
+        inq.customer_commission = None
+        inq.customer_commission_rate = None
+        inq.fee_charged_at = None
+        return
+    inq.customer_commission = fee
+    inq.customer_commission_rate = rate
+    inq.fee_charged_at = at
+    if rate is not None:
+        detail = f"Land commission: {rate * 100:.2f}% of {fmt_money(price)}"
+    else:
+        detail = "Fixed rent service fee"
+    log(inq, "commission", f"MBC service fee: {fmt_money(fee)}", actor, at, detail=detail, audience="customer")
+
+
+def complete(inq: Inquiry, actor: User, note: str | None = None, at: datetime | None = None, amount=None) -> None:
+    at = at or utcnow()
+    target = ensure(inq, "complete")
+    if is_direct(inq):
+        _charge_direct_fee(inq, actor, amount, at)
+    inq.status = target
     note = (note or "").strip() or None
     log(inq, "status", "Request completed" if is_direct(inq) else "Project completed", actor, at, detail=note)
     touch(inq, at)
@@ -448,6 +492,12 @@ def reopen(inq: Inquiry, actor: User, note: str | None = None, at: datetime | No
         inq.company = None
         inq.proposed_budget = None
         inq.proposed_reason = None
+    if is_direct(inq) and inq.customer_commission_paid_at is None:
+        # An unpaid fee is dropped; it is charged again (at the rates of that day) on completion.
+        inq.customer_commission = None
+        inq.customer_commission_rate = None
+        inq.fee_charged_at = None
+        inq.deal_amount = None
     log(inq, "status", f"{_noun(inq)} reopened for review", actor, at, detail=note)
     touch(inq, at)
 
@@ -457,8 +507,11 @@ def set_commission_paid(inq: Inquiry, actor: User, side: str, paid: bool, at: da
     if side not in ("customer", "company"):
         raise ApiError(400, "side must be customer or company.")
     if is_direct(inq):
-        raise ApiError(409, NOT_FOR_DIRECT)
-    if inq.approved_budget is None:
+        if side == "company":
+            raise ApiError(409, NOT_FOR_DIRECT)
+        if inq.customer_commission is None:
+            raise ApiError(409, "There is no service fee on this request.")
+    elif inq.approved_budget is None:
         raise ApiError(409, "There is no commission until the budget is approved.")
     if side == "customer":
         inq.customer_commission_paid_at = at if paid else None

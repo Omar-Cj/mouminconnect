@@ -14,12 +14,12 @@ import { PageSpinner } from '@/components/inquiry/PageSpinner'
 import { ProgressFeed } from '@/components/inquiry/ProgressFeed'
 import { ProjectDetails } from '@/components/inquiry/ProjectDetails'
 import { KindIcon } from '@/components/ui/ProjectTypeIcon'
-import { COMMISSION_RATE, WHATSAPP_URL } from '@/lib/constants'
+import { WHATSAPP_URL } from '@/lib/constants'
 import { isDirect, statusHint, typeLabel } from '@/lib/inquiry'
-import { fmtDate, fmtMoney, fmtMoneyExact, fmtRange } from '@/lib/format'
+import { fmtDate, fmtMoney, fmtMoneyExact, fmtPct, fmtRange } from '@/lib/format'
 import { useTitle } from '@/lib/hooks'
 import type { Inquiry, InquiryStatus } from '@/lib/types'
-import { useStore } from '@/store/store-context'
+import { useFees, useStore } from '@/store/store-context'
 import { useAction } from '@/store/useAction'
 import { useInquiry } from '@/store/useInquiry'
 
@@ -35,7 +35,7 @@ const TEAM_TEXT: Record<InquiryStatus, string> = {
 }
 
 const DIRECT_TEXT: Partial<Record<InquiryStatus, (what: string) => string>> = {
-  submitted: () => 'We have received your request. The MBC team handles it personally: no company is involved and there is no service fee.',
+  submitted: () => 'We have received your request. The MBC team handles it personally: no company is involved.',
   under_review: (what) => `Our team is looking for ${what} that fits your request and will reply with options in the messages on this page.`,
   completed: () => 'This request is completed. If you need anything else, send us a message or start a new request.',
   cancelled: () => 'This request was cancelled, so our team is no longer working on it.',
@@ -75,7 +75,8 @@ function BudgetOfferCard({ inquiry }: { inquiry: Inquiry }) {
   const amount = inquiry.proposedBudget ?? 0
   const above = amount > inquiry.budgetMax
   const diff = above ? amount - inquiry.budgetMax : inquiry.budgetMin - amount
-  const fee = Math.round(amount * COMMISSION_RATE * 100) / 100
+  const { customerCommissionRate: rate } = useFees()
+  const fee = Math.round(amount * rate * 100) / 100
 
   const respond = async (accept: boolean) => {
     const res = await run(
@@ -114,7 +115,7 @@ function BudgetOfferCard({ inquiry }: { inquiry: Inquiry }) {
                 </dd>
               </div>
               <div className="rounded-xl bg-white p-3 ring-1 ring-slate-200">
-                <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">MBC service fee (3%)</dt>
+                <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">MBC service fee ({fmtPct(rate)})</dt>
                 <dd className="font-display text-base font-bold text-navy-900">{fmtMoneyExact(fee)}</dd>
                 <dd className="text-xs text-slate-500">If you accept</dd>
               </div>
@@ -158,7 +159,7 @@ function BudgetOfferCard({ inquiry }: { inquiry: Inquiry }) {
             <span>Agreed budget</span> <strong>{fmtMoney(amount)}</strong>
           </li>
           <li className="flex justify-between gap-4">
-            <span>MBC service fee (3%)</span> <strong>{fmtMoneyExact(fee)}</strong>
+            <span>MBC service fee ({fmtPct(rate)})</span> <strong>{fmtMoneyExact(fee)}</strong>
           </li>
         </ul>
       </Modal>
@@ -188,6 +189,7 @@ function BudgetOfferCard({ inquiry }: { inquiry: Inquiry }) {
 export default function CustomerInquiryDetail() {
   const { id } = useParams()
   const { inquiry, missing } = useInquiry(id)
+  const fees = useFees()
   const { sendMessage, cancelInquiry } = useStore()
   const { pending, run, must } = useAction()
   useTitle(inquiry ? `${inquiry.ref} · ${inquiry.title}` : 'Inquiry')
@@ -266,6 +268,33 @@ export default function CustomerInquiryDetail() {
         <div className="min-w-0 space-y-6 lg:col-span-5">
           {direct && <DirectHandlingCard inquiry={inquiry} />}
 
+          {direct && inquiry.customerCommission != null && (
+            <Card className="overflow-hidden">
+              <div className="h-2 bg-gradient-to-r from-gold-400 to-gold-600" />
+              <CardHeader title="MBC service fee" description={inquiry.feeChargedAt ? `Set on ${fmtDate(inquiry.feeChargedAt)}` : undefined} action={<Wallet className="size-5 text-gold-600" />} />
+              <CardBody className="space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="font-display text-3xl font-black text-navy-900">{fmtMoneyExact(inquiry.customerCommission)}</p>
+                  {paid ? (
+                    <Badge tone="green" dot>
+                      Paid {fmtDate(inquiry.customerCommissionPaidAt)}
+                    </Badge>
+                  ) : (
+                    <Badge tone="amber" dot>
+                      Unpaid
+                    </Badge>
+                  )}
+                </div>
+                <p className="text-sm text-slate-600">
+                  {inquiry.customerCommissionRate != null && inquiry.dealAmount != null
+                    ? `${fmtPct(inquiry.customerCommissionRate)} of the ${fmtMoney(inquiry.dealAmount)} purchase price.`
+                    : 'Our fixed service fee for finding you a house to rent.'}
+                </p>
+                {!paid && <p className="text-xs text-slate-500">Our team will contact you about paying the service fee.</p>}
+              </CardBody>
+            </Card>
+          )}
+
           {!direct && inquiry.approvedBudget != null && (
             <Card className="overflow-hidden">
               <div className="h-2 bg-gradient-to-r from-gold-400 to-gold-600" />
@@ -275,7 +304,7 @@ export default function CustomerInquiryDetail() {
                 {inquiry.customerCommission != null && (
                   <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 p-3.5">
                     <div>
-                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">MBC service fee ({Math.round((inquiry.customerCommissionRate ?? COMMISSION_RATE) * 100)}%)</p>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">MBC service fee ({fmtPct(inquiry.customerCommissionRate ?? fees.customerCommissionRate)})</p>
                       <p className="font-display text-lg font-bold text-navy-900">{fmtMoneyExact(inquiry.customerCommission)}</p>
                     </div>
                     {paid ? (

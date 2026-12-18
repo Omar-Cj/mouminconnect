@@ -4,6 +4,7 @@ import { DescriptionList } from '@/components/ui/Misc'
 import { FURNISHING, LAND_USES, PROJECT_TYPES, RENT_PROPERTY_TYPES, REQUEST_KINDS, TIMELINES } from '@/lib/constants'
 import { fmtDate, fmtRange } from '@/lib/format'
 import type { RequestKind } from '@/lib/types'
+import { useFees } from '@/store/store-context'
 import { COPY } from './copy'
 import { generatedTitle, type Draft, type StepProps } from './draft'
 
@@ -51,6 +52,7 @@ function rows(d: Draft, kind: RequestKind): Array<{ label: string; value: ReactN
 
 export function ReviewStep({ draft, errors, set, kind }: StepProps & { kind: RequestKind }) {
   const copy = COPY[kind]
+  const fees = useFees()
   return (
     <div className="space-y-6">
       <DescriptionList items={rows(draft, kind)} />
@@ -58,7 +60,7 @@ export function ReviewStep({ draft, errors, set, kind }: StepProps & { kind: Req
         <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Description</p>
         <p className="mt-1 whitespace-pre-line text-sm text-slate-700">{draft.description}</p>
       </div>
-      <Checkbox checked={draft.agree} onChange={(e) => set('agree', e.target.checked)} error={errors.agree} label={copy.confirmLabel} description={copy.confirmDescription} />
+      <Checkbox checked={draft.agree} onChange={(e) => set('agree', e.target.checked)} error={errors.agree} label={copy.confirmLabel} description={copy.confirmDescription(fees)} />
     </div>
   )
 }

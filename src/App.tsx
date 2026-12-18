@@ -23,6 +23,7 @@ import AdminInquiryDetail from '@/pages/admin/InquiryDetail'
 import AdminCompanies from '@/pages/admin/Companies'
 import AdminCompanyForm from '@/pages/admin/CompanyForm'
 import AdminCustomers from '@/pages/admin/Customers'
+import AdminSettings from '@/pages/admin/Settings'
 import CompanyShell from '@/pages/company/CompanyShell'
 import CompanyDashboard from '@/pages/company/Dashboard'
 import CompanyInquiries from '@/pages/company/Inquiries'
@@ -66,6 +67,7 @@ export default function App() {
             <Route path="companies/new" element={<AdminCompanyForm />} />
             <Route path="companies/:id/edit" element={<AdminCompanyForm />} />
             <Route path="customers" element={<AdminCustomers />} />
+            <Route path="settings" element={<AdminSettings />} />
           </Route>
         </Route>
 

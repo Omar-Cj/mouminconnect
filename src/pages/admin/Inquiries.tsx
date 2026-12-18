@@ -17,14 +17,16 @@ import { useStore } from '@/store/store-context'
 /**
  * Status filter: a single status, or a group. Land and rent requests only ever
  * sit in submitted / under_review / completed / cancelled, so they fall into
- * "open" and "needs action" while waiting on MBC, never into "active builds",
- * and they have no commission, so never into "unpaid".
+ * "open" and "needs action" while waiting on MBC, never into "active builds".
+ * "Unpaid" covers construction commission and land / rent service fees alike.
  */
+const hasUnpaidFee = (i: Inquiry) => (i.customerCommission != null && !i.customerCommissionPaidAt) || (i.companyCommission != null && !i.companyCommissionPaidAt)
+
 const GROUPS: Record<string, { label: string; match: (i: Inquiry) => boolean }> = {
   open: { label: 'All open', match: (i) => OPEN_STATUSES.includes(i.status) },
   needs_action: { label: 'Needs MBC action', match: (i) => i.status === 'submitted' || i.status === 'under_review' },
   active: { label: 'Active builds', match: (i) => !isDirect(i) && ACTIVE_STATUSES.includes(i.status) },
-  unpaid: { label: 'Commission unpaid', match: (i) => !isDirect(i) && i.approvedBudget != null && (!i.customerCommissionPaidAt || !i.companyCommissionPaidAt) },
+  unpaid: { label: 'Commission / fee unpaid', match: hasUnpaidFee },
 }
 
 export default function AdminInquiries() {
@@ -198,13 +200,23 @@ export default function AdminInquiries() {
                   </td>
                   <td className="hidden whitespace-nowrap px-4 py-3 lg:table-cell">
                     {isDirect(inquiry) ? (
-                      <span className="text-slate-400">—</span>
+                      inquiry.customerCommission != null ? (
+                        <>
+                          {inquiry.dealAmount != null && <span className="block font-semibold text-navy-900">{fmtMoney(inquiry.dealAmount)}</span>}
+                          <span className="block text-xs text-slate-500">
+                            Fee {fmtMoneyExact(inquiry.customerCommission)}
+                            {inquiry.customerCommissionPaidAt ? ' · paid' : ' · unpaid'}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )
                     ) : inquiry.approvedBudget != null ? (
                       <>
                         <span className="block font-semibold text-navy-900">{fmtMoney(inquiry.approvedBudget)}</span>
                         <span className="block text-xs text-slate-500">
                           {fmtMoneyExact(inquiry.totalCommission ?? 0)}
-                          {inquiry.customerCommissionPaidAt && inquiry.companyCommissionPaidAt ? ' · paid' : ' · unpaid'}
+                          {hasUnpaidFee(inquiry) ? ' · unpaid' : ' · paid'}
                         </span>
                       </>
                     ) : inquiry.proposedBudget != null ? (

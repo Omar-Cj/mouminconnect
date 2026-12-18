@@ -1,12 +1,13 @@
-/** Per-kind wording for the new-request wizard. Land and rent never mention fees, builders or companies. */
-import type { RequestKind } from '@/lib/types'
+/** Per-kind wording for the new-request wizard. Land and rent never mention builders or companies. Fees come from the admin's settings. */
+import { feeSentence } from '@/lib/inquiry'
+import type { FeeSettings, RequestKind } from '@/lib/types'
 
 interface KindCopy {
   heading: string
   intro: string
   nextSteps: string[]
   confirmLabel: string
-  confirmDescription: string
+  confirmDescription: (fees: FeeSettings) => string
   submitLabel: string
   successTitle: (ref: string) => string
   successDescription: string
@@ -23,7 +24,7 @@ export const COPY: Record<RequestKind, KindCopy> = {
       'Work starts and you follow progress with photos and videos.',
     ],
     confirmLabel: 'I confirm the information is accurate and I understand Mumin Build Connect is an intermediary, not a contractor.',
-    confirmDescription: 'The vetted construction company we match you with confirms the budget and carries out the work. Our service fee is 3% of the agreed budget, shown to you before work starts.',
+    confirmDescription: (fees) => `The vetted construction company we match you with confirms the budget and carries out the work. ${feeSentence('construction', fees)}`,
     submitLabel: 'Submit inquiry',
     successTitle: (ref) => `Inquiry ${ref} submitted`,
     successDescription: 'Our team will review it and get back to you within one working day.',
@@ -38,7 +39,7 @@ export const COPY: Record<RequestKind, KindCopy> = {
       'You tell us which ones interest you and we take it from there.',
     ],
     confirmLabel: 'I confirm the information is accurate.',
-    confirmDescription: 'The Mumin Build Connect team looks for land that matches your request and replies in the messages on this request.',
+    confirmDescription: (fees) => `The Mumin Build Connect team looks for land that matches your request and replies in the messages on this request. ${feeSentence('land', fees)}`,
     submitLabel: 'Submit request',
     successTitle: (ref) => `Request ${ref} submitted`,
     successDescription: 'Our team will start looking for land that fits and reply in your request’s messages, usually within one working day.',
@@ -53,7 +54,7 @@ export const COPY: Record<RequestKind, KindCopy> = {
       'You tell us which ones interest you and we take it from there.',
     ],
     confirmLabel: 'I confirm the information is accurate.',
-    confirmDescription: 'The Mumin Build Connect team looks for a house that matches your request and replies in the messages on this request.',
+    confirmDescription: (fees) => `The Mumin Build Connect team looks for a house that matches your request and replies in the messages on this request. ${feeSentence('rent', fees)}`,
     submitLabel: 'Submit request',
     successTitle: (ref) => `Request ${ref} submitted`,
     successDescription: 'Our team will start looking for a house that fits and reply in your request’s messages, usually within one working day.',

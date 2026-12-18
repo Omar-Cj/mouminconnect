@@ -4,10 +4,10 @@ import { AuthLayout } from '@/components/layout/AuthLayout'
 import { SocialIcon } from '@/components/brand/SocialIcons'
 import { Button, ButtonAnchor } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Field'
-import { BRAND, REGISTRATION_FEE, WHATSAPP_URL } from '@/lib/constants'
-import { fmtDateTime, fmtMoney } from '@/lib/format'
+import { BRAND, WHATSAPP_URL } from '@/lib/constants'
+import { fmtDateTime, fmtMoneyExact } from '@/lib/format'
 import { useTitle } from '@/lib/hooks'
-import { useAuth } from '@/store/store-context'
+import { useAuth, useFees } from '@/store/store-context'
 import { useAction } from '@/store/useAction'
 import { useToast } from '@/store/toast-context'
 
@@ -23,6 +23,7 @@ export default function Activate() {
   useTitle('Activate your account')
   const { user, submitFeePayment, refreshUser, logout } = useAuth()
   const { toast } = useToast()
+  const { registrationFee } = useFees()
   const { pending, run } = useAction()
   const [reference, setReference] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -41,7 +42,7 @@ export default function Activate() {
   }, [])
 
   if (!user) return null
-  const fee = fmtMoney(user.feeAmount ?? REGISTRATION_FEE)
+  const fee = fmtMoneyExact(user.feeAmount ?? registrationFee)
   const submitted = Boolean(user.feeReference) && !editing
 
   const submit = async (e: FormEvent) => {

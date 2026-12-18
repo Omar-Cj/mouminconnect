@@ -210,6 +210,14 @@ export interface Inquiry {
   companyCommissionPaidAt: string | null
   /** Admin only: customerCommission + companyCommission. */
   totalCommission: number | null
+  /**
+   * Land and rent (customer + admin). Their service fee is charged to the customer
+   * when the request is completed and is carried in `customerCommission`
+   * (land: `dealAmount` x `customerCommissionRate`; rent: a fixed fee, rate null).
+   * `dealAmount` is the land purchase price; `feeChargedAt` is when the fee was set.
+   */
+  dealAmount: number | null
+  feeChargedAt: string | null
 
   /** Admin only. */
   customerId: string | null
@@ -399,3 +407,21 @@ export interface CustomerStats {
 }
 
 export type Stats = AdminStats | CompanyStats | CustomerStats
+
+/**
+ * Commission and service fees, set by the admin (GET /fees, PATCH /settings/fees).
+ * Rates are fractions (0.03 = 3%), fees are USD. A change applies to what is
+ * charged afterwards; earlier inquiries and customers keep what they were charged.
+ */
+export interface FeeSettings {
+  /** Construction: share of the approved budget paid by the customer. */
+  customerCommissionRate: number
+  /** Construction: share of the approved budget paid by the company. Null for customers and guests. */
+  companyCommissionRate: number | null
+  /** Land: share of the purchase price paid by the customer. 0 = no commission. */
+  landCommissionRate: number
+  /** Rent: fixed fee paid by the customer when the request is completed. 0 = no fee. */
+  rentServiceFee: number
+  /** One-off fee a new customer pays before the account opens. 0 = free registration. */
+  registrationFee: number
+}

@@ -11,7 +11,7 @@ INQUIRY_KEYS = set(
     bedrooms bathrooms furnishing budgetMin budgetMax
     timeline preferredStart status proposedBudget proposedReason approvedBudget approvedAt customerCommission
     customerCommissionRate customerCommissionPaidAt companyCommission companyCommissionRate companyCommissionPaidAt
-    totalCommission customerId customer companyId company assignments notes excludedCompanyIds createdAt updatedAt
+    totalCommission dealAmount feeChargedAt customerId customer companyId company assignments notes excludedCompanyIds createdAt updatedAt
     activity messages progress""".split()
 )
 

@@ -6,12 +6,12 @@ import { Button } from '@/components/ui/Button'
 import { Checkbox, Input, Select } from '@/components/ui/Field'
 import { errorMessage } from '@/lib/api'
 import { passwordStrength } from '@/lib/auth'
-import { CITIES, KIND_PARAM, REGISTRATION_FEE } from '@/lib/constants'
-import { cx, fmtMoney, isEmail } from '@/lib/format'
+import { CITIES, KIND_PARAM } from '@/lib/constants'
+import { cx, fmtMoneyExact, isEmail } from '@/lib/format'
 import { useTitle } from '@/lib/hooks'
 import { parseKind } from '@/lib/inquiry'
 import type { RequestKind } from '@/lib/types'
-import { useAuth } from '@/store/store-context'
+import { useAuth, useFees } from '@/store/store-context'
 import { useToast } from '@/store/toast-context'
 
 const SUBTITLES: Record<RequestKind | 'none', string> = {
@@ -26,6 +26,7 @@ type Form = { name: string; email: string; phone: string; city: string; password
 export default function Register() {
   useTitle('Create your account')
   const { register } = useAuth()
+  const { registrationFee } = useFees()
   const { toast } = useToast()
   const navigate = useNavigate()
   const [params] = useSearchParams()
@@ -53,15 +54,16 @@ export default function Register() {
     setServerError(null)
     if (Object.keys(next).length) return
     setBusy(true)
+    let fee: number | null
     try {
-      await register({ name: form.name, email: form.email, phone: form.phone, city: form.city, password: form.password })
+      fee = (await register({ name: form.name, email: form.email, phone: form.phone, city: form.city, password: form.password })).feeAmount
     } catch (err) {
       setServerError(errorMessage(err))
       return
     } finally {
       setBusy(false)
     }
-    toast({ kind: 'success', title: 'Account created', description: `Welcome to Mumin Build Connect. Pay the ${fmtMoney(REGISTRATION_FEE)} service fee to activate your account.` })
+    toast({ kind: 'success', title: 'Account created', description: fee ? `Welcome to Mumin Build Connect. Pay the ${fmtMoneyExact(fee)} service fee to activate your account.` : 'Welcome to Mumin Build Connect.' })
     navigate(wizard, { replace: true })
   }
 
@@ -127,9 +129,11 @@ export default function Register() {
           label="I understand that Mumin Build Connect is an intermediary, not a contractor."
           description="Technical responsibility for any construction project lies with the construction company carrying out the work."
         />
-        <p className="rounded-xl border border-gold-200 bg-gold-50 px-3.5 py-2.5 text-sm text-slate-700">
-          Registration has a one-off <span className="font-semibold text-navy-900">{fmtMoney(REGISTRATION_FEE)} service fee</span>. After you create your account we show you how to pay; your account opens once we confirm the payment.
-        </p>
+        {registrationFee > 0 && (
+          <p className="rounded-xl border border-gold-200 bg-gold-50 px-3.5 py-2.5 text-sm text-slate-700">
+            Registration has a one-off <span className="font-semibold text-navy-900">{fmtMoneyExact(registrationFee)} service fee</span>. After you create your account we show you how to pay; your account opens once we confirm the payment.
+          </p>
+        )}
         {serverError && (
           <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm font-medium text-red-700">
             {serverError}

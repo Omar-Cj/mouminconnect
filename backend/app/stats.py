@@ -7,7 +7,7 @@ from decimal import Decimal
 from flask import Blueprint, jsonify
 from flask_login import current_user
 
-from .models import KINDS, PROJECT_TYPES, STATUSES, Assignment, Company, Inquiry, User, utcnow
+from .models import DIRECT_KINDS, KINDS, PROJECT_TYPES, STATUSES, Assignment, Company, Inquiry, User, utcnow
 from .serializers import money
 from .util import roles
 
@@ -44,12 +44,15 @@ def D(v) -> Decimal:
 def admin_stats() -> dict:
     items = Inquiry.query.all()
     approved = [i for i in items if i.approved_budget is not None]
-    earned = sum((D(i.customer_commission) + D(i.company_commission) for i in approved), Decimal(0))
+    # Land and rent requests carry a service fee (in customer_commission) once completed.
+    direct_fees = [i for i in items if i.kind in DIRECT_KINDS and i.customer_commission is not None]
+    charged = approved + direct_fees
+    earned = sum((D(i.customer_commission) + D(i.company_commission) for i in charged), Decimal(0))
     collected = sum(
         (
             (D(i.customer_commission) if i.customer_commission_paid_at else 0)
             + (D(i.company_commission) if i.company_commission_paid_at else 0)
-            for i in approved
+            for i in charged
         ),
         Decimal(0),
     )
@@ -71,6 +74,10 @@ def admin_stats() -> dict:
             row["approvedValue"] += D(i.approved_budget)
             row["customerCommission"] += D(i.customer_commission)
             row["companyCommission"] += D(i.company_commission)
+    for i in direct_fees:
+        k = month_key(i.fee_charged_at)
+        if k in monthly:
+            monthly[k]["customerCommission"] += D(i.customer_commission)
     for row in monthly.values():
         for key in ("approvedValue", "customerCommission", "companyCommission"):
             row[key] = money(row[key])
@@ -153,7 +160,10 @@ def customer_stats() -> dict:
             "approved": status["approved"] + status["in_progress"],
             "completed": status["completed"],
             "approvedValue": money(sum((D(i.approved_budget) for i in approved), Decimal(0))),
-            "feesDue": money(sum((D(i.customer_commission) for i in approved if not i.customer_commission_paid_at), Decimal(0))),
+            # Construction commission plus land / rent service fees that are still unpaid.
+            "feesDue": money(
+                sum((D(i.customer_commission) for i in items if i.customer_commission is not None and not i.customer_commission_paid_at), Decimal(0))
+            ),
         },
         "byStatus": status,
     }

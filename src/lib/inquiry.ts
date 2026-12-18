@@ -14,8 +14,8 @@ import {
   STATUS_FLOW,
   STATUS_FLOW_DIRECT,
 } from './constants'
-import { fmtRange } from './format'
-import type { Inquiry, InquiryStatus, RequestKind } from './types'
+import { fmtMoneyExact, fmtPct, fmtRange } from './format'
+import type { FeeSettings, Inquiry, InquiryStatus, RequestKind } from './types'
 
 type KindFields = Pick<Inquiry, 'kind' | 'projectType' | 'landUse' | 'propertyType'>
 
@@ -23,7 +23,7 @@ export function isDirectKind(kind: RequestKind): boolean {
   return DIRECT_KINDS.includes(kind)
 }
 
-/** True for land and rent: handled by the MBC admin, no company, no commission. */
+/** True for land and rent: handled by the MBC admin, no company. Their service fee is charged on completion. */
 export function isDirect(inquiry: Pick<Inquiry, 'kind'>): boolean {
   return isDirectKind(inquiry.kind)
 }
@@ -74,7 +74,7 @@ const DIRECT_HINTS: Partial<Record<InquiryStatus, { customer: (noun: string) => 
   },
 }
 
-/** The sentence under the status stepper. Land and rent get wording without builders, budgets or fees. */
+/** The sentence under the status stepper. Land and rent get wording without builders or budgets. */
 export function statusHint(inquiry: Pick<Inquiry, 'kind' | 'status'>, viewer: 'customer' | 'admin'): string {
   if (isDirect(inquiry)) {
     const hint = DIRECT_HINTS[inquiry.status]
@@ -99,4 +99,33 @@ export function fmtBudget(inquiry: Pick<Inquiry, 'kind' | 'budgetMin' | 'budgetM
 /** Reads a `?kind=` value; null when missing or not a known kind. */
 export function parseKind(value: string | null | undefined): RequestKind | null {
   return value === 'construction' || value === 'land' || value === 'rent' ? value : null
+}
+
+/** Short fee label for a kind of request, from the admin's settings: "3% service fee", "$50 service fee", "no commission". */
+export function feeLabel(kind: RequestKind, fees: FeeSettings): string {
+  if (kind === 'land') return fees.landCommissionRate > 0 ? `${fmtPct(fees.landCommissionRate)} commission on the purchase price` : 'no commission'
+  if (kind === 'rent') return fees.rentServiceFee > 0 ? `${fmtMoneyExact(fees.rentServiceFee)} service fee` : 'no service fee'
+  return fees.customerCommissionRate > 0 ? `${fmtPct(fees.customerCommissionRate)} service fee` : 'no service fee'
+}
+
+/** One full sentence telling a customer what MBC charges for a kind of request. */
+export function feeSentence(kind: RequestKind, fees: FeeSettings): string {
+  if (kind === 'land') {
+    return fees.landCommissionRate > 0
+      ? `For land, our commission is ${fmtPct(fees.landCommissionRate)} of the purchase price, charged when your request is completed.`
+      : 'There is no commission on land requests.'
+  }
+  if (kind === 'rent') {
+    return fees.rentServiceFee > 0
+      ? `For a house to rent, there is a fixed ${fmtMoneyExact(fees.rentServiceFee)} service fee, charged when your request is completed.`
+      : 'There is no service fee on rent requests.'
+  }
+  return fees.customerCommissionRate > 0
+    ? `For construction, our service fee is ${fmtPct(fees.customerCommissionRate)} of the agreed budget, shown to you before work begins.`
+    : 'There is no service fee on construction projects.'
+}
+
+/** "Registration has a one-off $75 service fee." or "Registration is free." */
+export function registrationSentence(fees: FeeSettings): string {
+  return fees.registrationFee > 0 ? `Registration has a one-off ${fmtMoneyExact(fees.registrationFee)} service fee.` : 'Registration is free.'
 }

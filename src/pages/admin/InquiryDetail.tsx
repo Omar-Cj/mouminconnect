@@ -16,10 +16,10 @@ import { ProgressFeed } from '@/components/inquiry/ProgressFeed'
 import { ProjectDetails } from '@/components/inquiry/ProjectDetails'
 import { PROJECT_TYPES } from '@/lib/constants'
 import { isDirect, statusHint, typeLabel } from '@/lib/inquiry'
-import { cx, fmtDate, fmtDateTime, fmtMoney, fmtMoneyExact, fmtRange, timeAgo } from '@/lib/format'
+import { cx, fmtDate, fmtDateTime, fmtMoney, fmtMoneyExact, fmtPct, fmtRange, timeAgo } from '@/lib/format'
 import { useTitle } from '@/lib/hooks'
 import type { AssignmentOutcome, Company, Inquiry, MessageChannel } from '@/lib/types'
-import { useStore, type CommissionSide } from '@/store/store-context'
+import { useFees, useStore, type CommissionSide } from '@/store/store-context'
 import { useAction } from '@/store/useAction'
 import { useInquiry } from '@/store/useInquiry'
 
@@ -68,7 +68,7 @@ function CommissionCard({ inquiry }: { inquiry: Inquiry }) {
             <li key={r.side} className="flex items-center justify-between gap-3 p-3">
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-navy-900">
-                  {r.label} <span className="font-normal text-slate-500">({Math.round((r.rate ?? 0.03) * 100)}%)</span>
+                  {r.label} <span className="font-normal text-slate-500">({fmtPct(r.rate ?? 0)})</span>
                 </p>
                 <p className="text-xs text-slate-500">{r.paidAt ? `Paid ${fmtDate(r.paidAt)}` : 'Unpaid'}</p>
               </div>
@@ -86,11 +86,49 @@ function CommissionCard({ inquiry }: { inquiry: Inquiry }) {
   )
 }
 
+/** Land and rent: the single service fee the customer owes once the request is completed. */
+function DirectFeeCard({ inquiry }: { inquiry: Inquiry }) {
+  const { setCommissionPaid } = useStore()
+  const { pending, run } = useAction()
+  const paidAt = inquiry.customerCommissionPaidAt
+  const isLand = inquiry.kind === 'land'
+  return (
+    <Card className="overflow-hidden">
+      <div className="h-2 bg-gradient-to-r from-gold-400 to-gold-600" />
+      <CardHeader title={isLand ? 'Land commission' : 'Rent service fee'} description={inquiry.feeChargedAt ? `Charged ${fmtDate(inquiry.feeChargedAt)}` : undefined} />
+      <CardBody className="space-y-3">
+        {inquiry.dealAmount != null && (
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-sm text-slate-500">Purchase price</span>
+            <span className="font-display text-2xl font-black text-navy-900">{fmtMoney(inquiry.dealAmount)}</span>
+          </div>
+        )}
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-navy-900">
+              Customer fee <span className="font-normal text-slate-500">({inquiry.customerCommissionRate != null ? fmtPct(inquiry.customerCommissionRate) : 'fixed'})</span>
+            </p>
+            <p className="text-xs text-slate-500">{paidAt ? `Paid ${fmtDate(paidAt)}` : 'Unpaid'}</p>
+          </div>
+          <span className="font-display text-base font-bold text-navy-900">{fmtMoneyExact(inquiry.customerCommission ?? 0)}</span>
+          <Toggle
+            on={!!paidAt}
+            disabled={pending !== null}
+            label="Customer fee paid"
+            onChange={(v) => void run('customer', () => setCommissionPaid(inquiry.id, 'customer', v), `Service fee marked ${v ? 'paid' : 'unpaid'}`)}
+          />
+        </div>
+      </CardBody>
+    </Card>
+  )
+}
+
 export default function AdminInquiryDetail() {
   const { id } = useParams()
   const { inquiry, missing } = useInquiry(id)
   const { companies, startReview, assignCompany, completeInquiry, reopenInquiry, cancelInquiry, sendMessage, addNote } = useStore()
   const { pending, run, must } = useAction()
+  const fees = useFees()
   useTitle(inquiry ? `${inquiry.ref} · ${inquiry.title}` : 'Inquiry')
 
   const [modal, setModal] = useState<ModalKind>(null)
@@ -104,6 +142,8 @@ export default function AdminInquiryDetail() {
   const [msgCompany, setMsgCompany] = useState('')
   // complete / reopen / cancel
   const [text, setText] = useState('')
+  // complete a land request: the agreed purchase price, which the land commission is taken from
+  const [price, setPrice] = useState('')
 
   const candidates = useMemo(() => {
     if (!inquiry) return [] as Array<{ company: Company; blocked: string | null }>
@@ -154,9 +194,18 @@ export default function AdminInquiryDetail() {
   }
   const openText = (kind: 'complete' | 'reopen' | 'cancel') => {
     setText('')
+    setPrice('')
     setModal(kind)
   }
   const close = () => setModal(null)
+
+  // What completing a land / rent request will charge the customer (a fee that is already paid is not charged again).
+  const feeSettled = direct && !!inquiry.customerCommissionPaidAt
+  const landRate = fees.landCommissionRate
+  const priceValue = Number(price.replace(/,/g, ''))
+  const priceValid = price.trim() !== '' && Number.isFinite(priceValue) && priceValue > 0
+  const needsPrice = inquiry.kind === 'land' && !feeSettled && landRate > 0
+  const completeBlocked = modal === 'complete' && inquiry.kind === 'land' && (needsPrice ? !priceValid : price.trim() !== '' && !priceValid)
 
   const doMap = async () => {
     if (!selected) return
@@ -171,7 +220,7 @@ export default function AdminInquiryDetail() {
     const kind = modal
     const res =
       kind === 'complete'
-        ? await run('complete', () => completeInquiry(inquiry.id, text), 'Inquiry completed')
+        ? await run('complete', () => completeInquiry(inquiry.id, text, inquiry.kind === 'land' && priceValid ? priceValue : undefined), direct ? 'Request completed' : 'Inquiry completed')
         : kind === 'reopen'
           ? await run('reopen', () => reopenInquiry(inquiry.id, text), 'Inquiry reopened')
           : await run('cancel', () => cancelInquiry(inquiry.id, text), `Inquiry ${inquiry.ref} cancelled`)
@@ -311,8 +360,15 @@ export default function AdminInquiryDetail() {
                 <p className="flex gap-2 rounded-xl bg-gold-50 p-3 text-sm text-navy-900">
                   <Info className="mt-0.5 size-4 shrink-0 text-gold-600" aria-hidden />
                   <span>
-                    {inquiry.kind === 'land' ? 'Land' : 'Rent'} requests are handled by the MBC team directly: no company is mapped and no commission applies. Reply to the customer in the
-                    message thread, then mark the request completed.
+                    {inquiry.kind === 'land' ? 'Land' : 'Rent'} requests are handled by the MBC team directly: no company is mapped. Reply to the customer in the message thread, then mark
+                    the request completed.{' '}
+                    {inquiry.kind === 'land'
+                      ? landRate > 0
+                        ? `Completing it charges the customer a ${fmtPct(landRate)} commission on the purchase price.`
+                        : 'No land commission is set, so nothing is charged.'
+                      : fees.rentServiceFee > 0
+                        ? `Completing it charges the customer the fixed ${fmtMoneyExact(fees.rentServiceFee)} service fee.`
+                        : 'No rent service fee is set, so nothing is charged.'}
                   </span>
                 </p>
               )}
@@ -359,6 +415,7 @@ export default function AdminInquiryDetail() {
           </Card>
 
           {!direct && inquiry.approvedBudget != null && <CommissionCard inquiry={inquiry} />}
+          {direct && inquiry.customerCommission != null && <DirectFeeCard inquiry={inquiry} />}
 
           {!direct && company && (
             <Card className="overflow-hidden">
@@ -523,12 +580,42 @@ export default function AdminInquiryDetail() {
             <Button variant="ghost" onClick={close} disabled={!!pending}>
               {modal === 'cancel' ? (direct ? 'Keep request' : 'Keep inquiry') : 'Back'}
             </Button>
-            <Button variant={modal === 'cancel' ? 'danger' : 'primary'} onClick={() => void doText()} loading={pending === modal}>
+            <Button variant={modal === 'cancel' ? 'danger' : 'primary'} onClick={() => void doText()} loading={pending === modal} disabled={completeBlocked}>
               {modal === 'complete' ? 'Mark completed' : modal === 'reopen' ? 'Reopen' : direct ? 'Cancel request' : 'Cancel inquiry'}
             </Button>
           </>
         }
       >
+        {modal === 'complete' && direct && feeSettled && (
+          <p className="mb-4 rounded-xl bg-slate-50 p-3 text-sm text-slate-700">The service fee of {fmtMoneyExact(inquiry.customerCommission ?? 0)} is already paid, so nothing new is charged.</p>
+        )}
+        {modal === 'complete' && inquiry.kind === 'land' && !feeSettled && (
+          <div className="mb-4 space-y-3">
+            <Input
+              label="Purchase price (USD)"
+              inputMode="decimal"
+              required={needsPrice}
+              value={price}
+              onChange={(e) => setPrice(e.target.value)}
+              leading={<span className="text-sm font-semibold">$</span>}
+              placeholder={String(inquiry.budgetMax)}
+              error={price.trim() !== '' && !priceValid ? 'Enter an amount above zero.' : undefined}
+              hint={landRate > 0 ? `The price the customer agreed. The ${fmtPct(landRate)} land commission is calculated from it.` : 'Optional. No land commission is set.'}
+            />
+            {landRate > 0 && (
+              <div className="flex items-center justify-between rounded-xl bg-navy-900 px-4 py-3 text-white">
+                <span className="text-sm">Land commission ({fmtPct(landRate)})</span>
+                <span className="font-display text-lg font-black text-gold-400">{priceValid ? fmtMoneyExact(Math.round(priceValue * landRate * 100) / 100) : '—'}</span>
+              </div>
+            )}
+          </div>
+        )}
+        {modal === 'complete' && inquiry.kind === 'rent' && !feeSettled && fees.rentServiceFee > 0 && (
+          <div className="mb-4 flex items-center justify-between rounded-xl bg-navy-900 px-4 py-3 text-white">
+            <span className="text-sm">Rent service fee (fixed)</span>
+            <span className="font-display text-lg font-black text-gold-400">{fmtMoneyExact(fees.rentServiceFee)}</span>
+          </div>
+        )}
         <Textarea
           label={modal === 'cancel' ? 'Reason (optional)' : 'Note (optional)'}
           rows={3}

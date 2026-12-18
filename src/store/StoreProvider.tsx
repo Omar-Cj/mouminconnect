@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
 import { StoreContext, type StoreValue } from './store-context'
 import { api, ApiError } from '@/lib/api'
-import type { Company, CustomerRow, Inquiry, Role, User } from '@/lib/types'
+import { DEFAULT_FEES } from '@/lib/constants'
+import type { Company, CustomerRow, FeeSettings, Inquiry, Role, User } from '@/lib/types'
 
 type InquiryRes = { inquiry: Inquiry }
 type CompanyRes = { company: Company }
 type UserRes = { user: User }
+type FeesRes = { fees: FeeSettings }
 
 function FullPageSpinner() {
   return (
@@ -24,6 +26,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [inquiries, setInquiries] = useState<Inquiry[]>([])
   const [companies, setCompanies] = useState<Company[]>([])
   const [customers, setCustomers] = useState<CustomerRow[]>([])
+  const [fees, setFees] = useState<FeeSettings>(DEFAULT_FEES)
   /** Bumped on every sign-in / sign-out so late responses from a previous session are ignored. */
   const session = useRef(0)
 
@@ -33,12 +36,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setCustomers([])
   }, [])
 
+  /** Fees are public, but what a company pays is only sent to admin and company, so re-read on every sign-in / sign-out. */
+  const loadFees = useCallback(() => {
+    const s = session.current
+    api
+      .get<FeesRes>('/fees')
+      .then((r) => s === session.current && setFees(r.fees))
+      .catch(() => {})
+  }, [])
+
   const signedOut = useCallback(() => {
     session.current++
     setUser(null)
     clearData()
     setDataLoading(false)
-  }, [clearData])
+    loadFees()
+  }, [clearData, loadFees])
 
   /** Load everything the given role may see. */
   const loadFor = useCallback(
@@ -76,9 +89,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       clearData()
       setDataLoading(true)
       setUser(u)
+      loadFees()
       void loadFor(u.role, u.approved)
     },
-    [clearData, loadFor],
+    [clearData, loadFees, loadFor],
   )
 
   // boot: who am I?
@@ -107,11 +121,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const onFocus = () => {
       if (Date.now() - last < 15_000) return
       last = Date.now()
+      loadFees()
       void loadFor(role)
     }
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
-  }, [role, approved, loadFor])
+  }, [role, approved, loadFees, loadFor])
 
   // ---------- helpers ----------
   /** Runs an API call; a 401 means the session expired, so drop to signed-out. */
@@ -153,6 +168,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     inquiries,
     companies,
     customers,
+    fees,
     loading: booting || dataLoading,
 
     refresh: async () => {
@@ -241,7 +257,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       refreshCompanies()
       return inq
     },
-    completeInquiry: (id, note) => inquiryAction(`/inquiries/${id}/complete`, { note: clean(note) }),
+    completeInquiry: (id, note, amount) => inquiryAction(`/inquiries/${id}/complete`, { note: clean(note), amount }),
     reopenInquiry: async (id, note) => {
       const inq = await inquiryAction(`/inquiries/${id}/reopen`, { note: clean(note) })
       refreshCompanies()
@@ -275,6 +291,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const { customer } = await call(() => api.post<{ customer: CustomerRow }>(`/customers/${id}/approval`, { approved }))
       setCustomers((prev) => prev.map((c) => (c.id === id ? customer : c)))
       return customer
+    },
+
+    // settings
+    updateFees: async (patch) => {
+      const { fees: f } = await call(() => api.patch<FeesRes>('/settings/fees', { ...patch }))
+      setFees(f)
+      return f
     },
 
     // companies

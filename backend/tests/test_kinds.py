@@ -171,7 +171,9 @@ def test_direct_refuses_company_actions(flow, kind, base):
         ):
             r = a[actor].post(f"/inquiries/{iid}/{path}", payload)
             assert r.status_code == 409, (status, path, r.get_json())
-            assert r.get_json()["error"] == NOT_FOR_DIRECT
+            # no fee has been charged yet, so there is nothing for the customer to have paid
+            no_fee = path == "commission-paid" and payload["side"] == "customer"
+            assert r.get_json()["error"] == ("There is no service fee on this request." if no_fee else NOT_FOR_DIRECT)
 
     # Companies cannot reach the record at all (404), so the decision / progress guards are checked directly too.
     assert a["daryeel"].post(f"/inquiries/{iid}/decision", {"action": "approve", "amount": 20000}).status_code == 404

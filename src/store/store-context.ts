@@ -4,6 +4,7 @@ import type {
   CompanyInput,
   CompanyLoginInput,
   CustomerRow,
+  FeeSettings,
   Inquiry,
   MessageChannel,
   NewInquiryInput,
@@ -43,6 +44,8 @@ export interface StoreValue {
   companies: Company[]
   /** Admin only (empty for other roles). */
   customers: CustomerRow[]
+  /** Commission and service fees as the admin configured them (defaults until the first load). */
+  fees: FeeSettings
   /** True while the role-scoped data for the signed-in user is being loaded for the first time. */
   loading: boolean
   /** Re-fetch everything for the current role (silent: does not flip `loading`). */
@@ -71,7 +74,8 @@ export interface StoreValue {
   // inquiries — admin
   startReview: (id: string) => Promise<Inquiry>
   assignCompany: (id: string, companyId: string, messageToCustomer?: string, messageToCompany?: string) => Promise<Inquiry>
-  completeInquiry: (id: string, note?: string) => Promise<Inquiry>
+  /** `amount` is the purchase price of a land request (needed while land has a commission); ignored otherwise. */
+  completeInquiry: (id: string, note?: string, amount?: number) => Promise<Inquiry>
   reopenInquiry: (id: string, note?: string) => Promise<Inquiry>
   addNote: (id: string, text: string) => Promise<Inquiry>
   setCommissionPaid: (id: string, side: CommissionSide, paid: boolean) => Promise<Inquiry>
@@ -83,6 +87,10 @@ export interface StoreValue {
   // customers — admin
   /** Confirm (or withdraw) a customer's registration fee, which opens (or closes) the portal for them. */
   setCustomerApproved: (id: string, approved: boolean) => Promise<CustomerRow>
+
+  // settings — admin
+  /** Change commission rates and service fees. Applies to what is charged from now on. */
+  updateFees: (patch: Partial<FeeSettings>) => Promise<FeeSettings>
 
   // companies — admin
   addCompany: (input: CompanyInput, login?: CompanyLoginInput) => Promise<Company>
@@ -102,4 +110,9 @@ export function useStore(): StoreValue {
 export function useAuth() {
   const { user, login, register, logout, updateProfile, changePassword, submitFeePayment, refreshUser } = useStore()
   return { user, login, register, logout, updateProfile, changePassword, submitFeePayment, refreshUser }
+}
+
+/** Commission rates and service fees set by the admin. Never hardcode a percentage or a price: read it here. */
+export function useFees(): FeeSettings {
+  return useStore().fees
 }

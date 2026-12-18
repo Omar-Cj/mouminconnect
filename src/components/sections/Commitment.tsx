@@ -1,14 +1,17 @@
 import { CheckCircle2, ShieldAlert } from 'lucide-react'
 import villa2 from '@/assets/brand/villa-2.jpg'
+import { feeSentence, registrationSentence } from '@/lib/inquiry'
+import { useFees } from '@/store/store-context'
 
 const COMMITMENTS = [
   'Transparency in our role and in any service fees.',
   'No false promises regarding price, quality or construction time.',
   'We only work with builders whose references and past projects we have checked.',
-  'For construction, one clear service fee: 3% of the agreed budget, shown before any work starts. Land and rent requests have no commission for now. Registration has a one-off $75 service fee.',
 ]
 
 export function Commitment() {
+  const fees = useFees()
+  const commitments = [...COMMITMENTS, `${feeSentence('construction', fees)} ${feeSentence('land', fees)} ${feeSentence('rent', fees)} ${registrationSentence(fees)}`]
   return (
     <section className="container-x py-20">
       <div className="grid items-center gap-12 lg:grid-cols-12">
@@ -24,7 +27,7 @@ export function Commitment() {
           <p className="eyebrow">Our commitment</p>
           <h2 className="section-title">Honest about what we do, and what we don’t</h2>
           <ul className="mt-8 space-y-4">
-            {COMMITMENTS.map((c) => (
+            {commitments.map((c) => (
               <li key={c} className="flex items-start gap-3">
                 <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-gold-500" />
                 <span className="text-base text-slate-700">{c}</span>

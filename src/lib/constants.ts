@@ -1,4 +1,4 @@
-import type { Furnishing, InquiryStatus, LandUse, ProgressStage, ProjectType, RentPropertyType, RequestKind, Timeline } from './types'
+import type { FeeSettings, Furnishing, InquiryStatus, LandUse, ProgressStage, ProjectType, RentPropertyType, RequestKind, Timeline } from './types'
 
 export const BRAND = {
   name: 'Mumin Build Connect',
@@ -186,9 +186,17 @@ export const PROGRESS_STAGES: Record<ProgressStage, string> = {
 }
 export const PROGRESS_STAGE_LIST = Object.keys(PROGRESS_STAGES) as ProgressStage[]
 
-export const COMMISSION_RATE = 0.03
-/** One-off service fee (USD) a new customer pays before the account is approved. The server's REGISTRATION_FEE is the source of truth. */
-export const REGISTRATION_FEE = 75
+/**
+ * Shown only until GET /fees answers (and if it fails). The real values are set
+ * by the admin under Admin > Commission & fees; read them with `useFees()`.
+ */
+export const DEFAULT_FEES: FeeSettings = {
+  customerCommissionRate: 0.03,
+  companyCommissionRate: null,
+  landCommissionRate: 0,
+  rentServiceFee: 0,
+  registrationFee: 75,
+}
 
 export const UPLOAD_LIMITS = {
   maxFiles: 10,
@@ -238,9 +246,3 @@ export const BUDGET_PRESETS_BY_KIND: Record<RequestKind, readonly BudgetPreset[]
 
 /** localStorage key for the new-inquiry wizard draft (the only thing kept in the browser). */
 export const DRAFT_KEY = 'mbc:v3:inquiry-draft'
-
-export const DEMO_ACCOUNTS = {
-  admin: { email: 'admin@muminbuildconnect.com', password: 'Admin@123' },
-  customer: { email: 'amina@example.com', password: 'Demo@123' },
-  company: { email: 'daryeel@company.example', password: 'Company@123' },
-} as const

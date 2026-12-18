@@ -13,12 +13,12 @@ import { PageSpinner } from '@/components/inquiry/PageSpinner'
 import { ProgressComposer } from '@/components/inquiry/ProgressComposer'
 import { ProgressFeed } from '@/components/inquiry/ProgressFeed'
 import { ProjectDetails } from '@/components/inquiry/ProjectDetails'
-import { COMMISSION_RATE, STATUS } from '@/lib/constants'
+import { STATUS } from '@/lib/constants'
 import { typeLabel } from '@/lib/inquiry'
-import { cx, fmtDate, fmtMoney, fmtMoneyExact, fmtRange } from '@/lib/format'
+import { cx, fmtDate, fmtMoney, fmtMoneyExact, fmtPct, fmtRange } from '@/lib/format'
 import { useTitle } from '@/lib/hooks'
 import type { Inquiry } from '@/lib/types'
-import { useStore, type DecisionAction } from '@/store/store-context'
+import { useFees, useStore, type DecisionAction } from '@/store/store-context'
 import { useAction } from '@/store/useAction'
 import { useInquiry } from '@/store/useInquiry'
 
@@ -28,10 +28,10 @@ const OPTIONS: Array<{ key: DecisionAction; label: string; hint: string; icon: t
   { key: 'reject', label: 'Decline', hint: 'Not a fit for your company', icon: ThumbsDown },
 ]
 
-const fee = (n: number) => Math.round(n * COMMISSION_RATE * 100) / 100
-
 function DecisionPanel({ inquiry }: { inquiry: Inquiry }) {
   const { decide } = useStore()
+  const rate = useFees().companyCommissionRate ?? 0
+  const fee = (n: number) => Math.round(n * rate * 100) / 100
   const { pending, run } = useAction()
   const [action, setAction] = useState<DecisionAction>('approve')
   const [amountText, setAmountText] = useState(String(inquiry.budgetMax))
@@ -136,7 +136,7 @@ function DecisionPanel({ inquiry }: { inquiry: Inquiry }) {
                 hint={action === 'approve' ? `Between ${fmtMoney(inquiry.budgetMin)} and ${fmtMoney(inquiry.budgetMax)}.` : `Below ${fmtMoney(inquiry.budgetMin)} or above ${fmtMoney(inquiry.budgetMax)}. The client must accept it.`}
               />
               <div className="mt-3 flex items-center justify-between rounded-xl bg-navy-900 px-4 py-3 text-white">
-                <span className="text-sm">Your MBC commission (3%)</span>
+                <span className="text-sm">Your MBC commission ({fmtPct(rate)})</span>
                 <span className="font-display text-lg font-black text-gold-400">{validAmount ? fmtMoneyExact(fee(amount)) : '—'}</span>
               </div>
             </div>
@@ -201,7 +201,7 @@ function DecisionPanel({ inquiry }: { inquiry: Inquiry }) {
               <span>{action === 'approve' ? 'Approved budget' : 'Proposed budget'}</span> <strong>{fmtMoney(amount)}</strong>
             </li>
             <li className="flex justify-between gap-4">
-              <span>Your MBC commission (3%)</span> <strong>{fmtMoneyExact(fee(amount))}</strong>
+              <span>Your MBC commission ({fmtPct(rate)})</span> <strong>{fmtMoneyExact(fee(amount))}</strong>
             </li>
             {action === 'adjust' && (
               <li className="rounded-lg bg-slate-50 p-2.5 text-xs text-slate-600">
@@ -307,7 +307,7 @@ export default function CompanyInquiryDetail() {
                 {inquiry.companyCommission != null && (
                   <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 p-3.5">
                     <div>
-                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Your MBC commission ({Math.round((inquiry.companyCommissionRate ?? COMMISSION_RATE) * 100)}%)</p>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Your MBC commission ({fmtPct(inquiry.companyCommissionRate ?? 0)})</p>
                       <p className="font-display text-lg font-bold text-navy-900">{fmtMoneyExact(inquiry.companyCommission)}</p>
                     </div>
                     {inquiry.companyCommissionPaidAt ? (
