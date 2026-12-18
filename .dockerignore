@@ -1,0 +1,13 @@
+.git
+node_modules
+dist
+**/.env
+**/.venv
+**/__pycache__
+**/*.pyc
+backend/.pytest_cache
+backend/uploads
+backend/tests
+.playwright-mcp
+.vscode
+.idea

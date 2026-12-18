@@ -426,3 +426,26 @@ def register_cli(app) -> None:
         click.echo(f"Customer: amina@example.com / {CUSTOMER_PASSWORD}")
         click.echo(f"Company:  daryeel@company.example / {COMPANY_PASSWORD} (every company: <slug word>@company.example)")
 
+    @app.cli.command("create-admin")
+    @click.option("--email", envvar="ADMIN_EMAIL", prompt=True, help="Admin email (or ADMIN_EMAIL).")
+    @click.option("--password", envvar="ADMIN_PASSWORD", prompt=True, hide_input=True,
+                  confirmation_prompt=True, help="Admin password (or ADMIN_PASSWORD).")
+    @click.option("--name", default="MBC Admin", show_default=True)
+    def create_admin_command(email: str, password: str, name: str):
+        """Create an admin account, or reset its password if it exists. Keeps all other rows."""
+        email = email.strip().lower()
+        if len(password) < 8:
+            raise click.ClickException("The password must be at least 8 characters.")
+        user = User.query.filter_by(email=email).first()
+        if user is not None and user.role != "admin":
+            raise click.ClickException(f"{email} already belongs to a {user.role} account.")
+        if user is None:
+            user = User(name=name, email=email, role="admin")
+            db.session.add(user)
+            action = "Created"
+        else:
+            action = "Updated the password of"
+        user.set_password(password)
+        db.session.commit()
+        click.echo(f"{action} admin {email}.")
+

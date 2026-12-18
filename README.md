@@ -71,4 +71,6 @@ src/
 
 Netlify only hosts static files, so it cannot run the Flask API. Recommended setup: one server (Render, Railway or a VPS) with MySQL. Run `npm run build`, then `gunicorn -w 3 -b 0.0.0.0:8000 wsgi:app` from `backend/`. Flask serves the API and the built site from one origin, which keeps the login cookie and uploads simple. Store `backend/uploads/` on persistent disk.
 
+**Railway:** the root `Dockerfile` builds the site and runs gunicorn; `railway.json` runs `flask db upgrade` before each deploy and health-checks `/api/health`. The app service needs `DATABASE_URL` (`mysql+pymysql://…?charset=utf8mb4`, built from the MySQL service's variables), `SECRET_KEY`, and `UPLOAD_DIR` pointing into a mounted volume. Create the first admin with `flask create-admin` (reads `ADMIN_EMAIL` / `ADMIN_PASSWORD` or prompts); it does not touch other data, unlike `flask seed`.
+
 TypeScript is pinned to `~6.0.3` because `typescript-eslint` supports `<6.1` and the tsconfig needs ≥5.8. Don't add `--legacy-peer-deps`.
